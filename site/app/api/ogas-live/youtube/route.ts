@@ -51,6 +51,7 @@ export async function POST(req:NextRequest){
         if(!Number.isSafeInteger(existingId)||existingId<1)return reply({error:'Invalid broadcast'},400);
         const event=await cms.findByID({collection:'live-events',id:existingId,overrideAccess:true,depth:0,draft:false}).catch(()=>null);
         if(!event||event.sourceType!=='youtube')return reply({error:'YouTube event not found'},404);
+        if(event.broadcasterStaffId&&String(event.broadcasterStaffId)!==String(actor.id))return reply({error:'Broadcast ownership required'},403);
         if(event.broadcastStatus!=='scheduled')return reply({error:'Only scheduled YouTube events can be published.'},409);
         sourceId=typeof event.youtubeVideoId==='string'?event.youtubeVideoId:null;
         if(!isYouTubeLiveVideoId(sourceId))return reply({error:'Attach a valid YouTube video ID to this event first.'},400);
@@ -69,13 +70,8 @@ export async function POST(req:NextRequest){
           ?'This YouTube stream has already ended. It belongs in the archive, not the live player.'
           :'This YouTube stream is not live yet. Start it in YouTube Studio before publishing.'},409);
       }
-      // The public site has one primary live player. Never silently replace
-      // an existing Cloudflare/YouTube event or mark it ended on behalf of staff.
-      const currentlyLive=await cms.find({collection:'live-events',overrideAccess:true,draft:false,depth:0,limit:5,
-        where:{and:[{_status:{equals:'published'}},{broadcastStatus:{equals:'live'}},
-          {actualEnd:{exists:false}}]}});
-      const active=currentlyLive.docs.find(e=>Number(e.id)!==existingId);
-      if(active)return reply({error:'Another event is marked LIVE. End it in Broadcast Studio before publishing a YouTube stream.'},409);
+      const duplicates=await cms.find({collection:'live-events',overrideAccess:true,draft:false,depth:0,limit:10,where:{and:[{sourceType:{equals:'youtube'}},{youtubeVideoId:{equals:sourceId!}},{broadcastStatus:{in:['live','interrupted']}},{actualEnd:{exists:false}}]}});
+      if(duplicates.docs.some(e=>Number(e.id)!==existingId))return reply({error:'This YouTube video is already on air on OgasTV.'},409);
       const now=new Date().toISOString();
       if(existingId){
         await cms.update({collection:'live-events',id:existingId,overrideAccess:true,draft:false,data:{

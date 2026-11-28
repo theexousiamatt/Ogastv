@@ -76,24 +76,14 @@ export async function POST(req:NextRequest) {
     if(!event) return err('Event not found',404);
     const owns=canBroadcast && event.publisherSessionId && body.sessionId===event.publisherSessionId &&
       String(event.broadcasterStaffId)===String(actor!.id);
-    // The public site has a single featured stream. A historical end timestamp
-    // takes precedence over a stale LIVE flag left by older newsroom edits.
-    async function anotherEventIsLive() {
-      const active=await cms.find({collection:'live-events',overrideAccess:true,draft:false,
-        depth:0,limit:10,where:{and:[
-          {_status:{equals:'published'}},{broadcastStatus:{equals:'live'}},
-          {actualEnd:{exists:false}}
-        ]}});
-      return active.docs.some(item=>Number(item.id)!==id);
-    }
     if(body.action==='start') {
       if(!canBroadcast) return err('Authorized newsroom login required',403);
-      if(event.broadcastStatus==='live'&&!event.actualEnd) return err('This event is already broadcasting',409);
-      if(await anotherEventIsLive())return err('Another event is marked LIVE. End it in the Broadcast Studio before starting a new stream.',409);
+      if(['live','interrupted'].includes(event.broadcastStatus)&&!event.actualEnd) return err('This event is already broadcasting',409);
+      if(event.broadcasterStaffId && String(event.broadcasterStaffId)!==String(actor!.id) && !event.actualEnd) return err('Broadcast ownership required',403);
       const session=await realtime('/sessions/new','POST');
       await cms.update({collection:'live-events',id,overrideAccess:true,data:{
         sourceType:'cloudflare',publisherSessionId:session.sessionId,broadcasterStaffId:String(actor!.id),
-        broadcastStatus:'scheduled'
+        broadcastStatus:'scheduled',actualEnd:null
       }});
       return NextResponse.json({sessionId:session.sessionId});
     }
@@ -112,7 +102,7 @@ export async function POST(req:NextRequest) {
     }
     if(body.action==='go-live') {
       if(!owns) return err('Broadcast ownership required',403);
-      if(await anotherEventIsLive())return err('Another event went live while you were connecting. End it before continuing.',409);
+      if(event.actualEnd || event.broadcastStatus!=='scheduled') return err('Broadcast is not ready to publish',409);
       // The browser has already negotiated WebRTC; verify that Cloudflare
       // actually exposes both publisher tracks before making a LIVE claim.
       let health=await cloudflareBroadcastHealth(body.sessionId);
