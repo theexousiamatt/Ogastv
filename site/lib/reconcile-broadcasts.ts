@@ -2,11 +2,12 @@ import type { Payload } from 'payload';
 import { withBroadcastLock } from './broadcast-lock';
 import { cloudflareBroadcastHealth, youtubeBroadcastHealth } from './broadcast-health';
 
-type BroadcastSnapshot = {id:number|string;updatedAt:string};
+type BroadcastSnapshot = {id:number|string;updatedAt?:unknown};
 
 export function updateReconciledBroadcast(
   cms:Payload, event:BroadcastSnapshot, data:Record<string,unknown>,
 ):Promise<boolean>{
+  if(typeof event.updatedAt!=='string')return Promise.resolve(false);
   return withBroadcastLock(cms,'event:'+event.id,async req=>{
     const latest=await cms.findByID({
       collection:'live-events',id:event.id,overrideAccess:true,draft:false,
