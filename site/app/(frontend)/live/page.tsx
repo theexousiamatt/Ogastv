@@ -15,7 +15,7 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
   const query=await searchParams;
   const cms=await getPayload({config});
   const events=await cms.find({
-    collection:'live-events',overrideAccess:true,draft:false,depth:0,limit:25,sort:'-updatedAt',
+    collection:'live-events',overrideAccess:true,draft:false,depth:0,pagination:false,sort:'-updatedAt',
     where:{and:[{_status:{equals:'published'}},{broadcastStatus:{equals:'live'}},
       {actualEnd:{exists:false}}]},
   });
@@ -60,7 +60,7 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
     </section>
     {active.length>0&&<section className="wrap ogas-live-hub" aria-labelledby="live-hub-title">
       <div className="ogas-live-hub__heading"><h2 id="live-hub-title">Live broadcasts</h2><span>{active.length} on air</span></div>
-      <div className="ogas-live-hub__grid">{active.map(event=><Link key={event.id} href={'/live?event='+event.id} scroll={false} aria-current={live?.id===event.id?'true':undefined} className="ogas-live-hub__card">
+      <div className="ogas-live-hub__grid">{active.map(event=><Link key={event.id} href={'/live?event='+event.id} scroll={false} prefetch={false} aria-current={live?.id===event.id?'true':undefined} className="ogas-live-hub__card">
         <div className="ogas-live-hub__cover"><span className="ogas-live-hub__badge">● LIVE</span><span aria-hidden="true" className="ogas-live-hub__play">▶</span></div>
         <div className="ogas-live-hub__copy"><strong>{event.title}</strong><span>{typeof event.venue==='string'&&event.venue?event.venue:'OgasTV Nigeria'} · {event.sourceType==='youtube'?'YouTube':'Field broadcast'}</span><span>{live?.id===event.id?'Now watching':'Watch live →'}</span></div>
       </Link>)}</div>

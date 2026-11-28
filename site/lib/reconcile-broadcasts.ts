@@ -1,5 +1,22 @@
 import type { Payload } from 'payload';
+import { withBroadcastLock } from './broadcast-lock';
 import { cloudflareBroadcastHealth, youtubeBroadcastHealth } from './broadcast-health';
+
+type BroadcastSnapshot = {id:number|string;updatedAt:string};
+
+export function updateReconciledBroadcast(
+  cms:Payload, event:BroadcastSnapshot, data:Record<string,unknown>,
+):Promise<boolean>{
+  return withBroadcastLock(cms,'event:'+event.id,async req=>{
+    const latest=await cms.findByID({
+      collection:'live-events',id:event.id,overrideAccess:true,draft:false,
+      depth:0,disableErrors:true,req,
+    });
+    if(!latest||latest.updatedAt!==event.updatedAt||latest.actualEnd)return false;
+    await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,req,data});
+    return true;
+  });
+}
 
 export type SyncResult={ checked:number; live:number; interrupted:number; ended:number; unknown:number; unknownReasons:Record<string,number> };
 
@@ -9,7 +26,7 @@ export async function reconcileBroadcasts(cms:Payload):Promise<SyncResult>{
   const summary:SyncResult={checked:0,live:0,interrupted:0,ended:0,unknown:0,unknownReasons:{}};
   const events=await cms.find({
     collection:'live-events',overrideAccess:true,draft:false,depth:0,
-    sort:'-updatedAt',limit:50,
+    sort:'-updatedAt',pagination:false,
     where:{and:[
       {_status:{equals:'published'}},
       {broadcastStatus:{in:['live','interrupted']}},
@@ -34,15 +51,14 @@ export async function reconcileBroadcasts(cms:Payload):Promise<SyncResult>{
     }
     if(youtube){
       if(health.status==='ended'){
-        await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{
+        if(await updateReconciledBroadcast(cms,event,{
           broadcastStatus:'ended',actualEnd:health.endedAt,
           ...(health.startedAt&&!event.actualStart?{actualStart:health.startedAt}:{}),
           publisherSessionId:'',broadcasterStaffId:'',
-        }});
-        summary.ended++;
+        }))summary.ended++;
       }else if(health.status==='live'){
         if(event.broadcastStatus!=='live'){
-          await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{broadcastStatus:'live'}});
+          await updateReconciledBroadcast(cms,event,{broadcastStatus:'live'});
         }
         summary.live++;
       }else if(health.status==='offline'&&health.reason==='youtube_no_longer_live'){
@@ -50,18 +66,14 @@ export async function reconcileBroadcasts(cms:Payload):Promise<SyncResult>{
         // provided actualEndTime. First enter an interrupted/rechecking state
         // (which removes LIVE from public pages); end after another verification.
         if(event.broadcastStatus!=='interrupted'){
-          await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{
-            broadcastStatus:'interrupted',
-          }});
-          summary.interrupted++;
+          if(await updateReconciledBroadcast(cms,event,{broadcastStatus:'interrupted'}))summary.interrupted++;
         }else{
           const firstObserved=Date.parse(event.updatedAt||'');
           if(Number.isFinite(firstObserved)&&now-firstObserved>=90_000){
-            await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{
+            if(await updateReconciledBroadcast(cms,event,{
               broadcastStatus:'ended',actualEnd:new Date(now).toISOString(),
               publisherSessionId:'',broadcasterStaffId:'',
-            }});
-            summary.ended++;
+            }))summary.ended++;
           }else summary.interrupted++;
         }
       }else{
@@ -72,7 +84,7 @@ export async function reconcileBroadcasts(cms:Payload):Promise<SyncResult>{
     }
     if(health.status==='live'){
       if(event.broadcastStatus!=='live'){
-        await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{broadcastStatus:'live'}});
+        await updateReconciledBroadcast(cms,event,{broadcastStatus:'live'});
       }
       summary.live++;
       continue;
@@ -81,17 +93,15 @@ export async function reconcileBroadcasts(cms:Payload):Promise<SyncResult>{
       // First observed drop: allow mobile networks to recover. Once interrupted,
       // updatedAt records the transition time, barring unrelated staff edits.
       if(event.broadcastStatus!=='interrupted'){
-        await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{broadcastStatus:'interrupted'}});
-        summary.interrupted++;
+        if(await updateReconciledBroadcast(cms,event,{broadcastStatus:'interrupted'}))summary.interrupted++;
         continue;
       }
       const interruptedAt=Date.parse(event.updatedAt||'');
       if(Number.isFinite(interruptedAt)&&now-interruptedAt>=90_000){
-        await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,data:{
+        if(await updateReconciledBroadcast(cms,event,{
           broadcastStatus:'ended',actualEnd:new Date(now).toISOString(),
           publisherSessionId:'',broadcasterStaffId:'',
-        }});
-        summary.ended++;
+        }))summary.ended++;
       }else summary.interrupted++;
     }
   }
