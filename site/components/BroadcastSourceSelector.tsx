@@ -40,7 +40,7 @@ export function BroadcastSourceSelector({activeEvent}:{activeEvent?:ActiveEvent|
         {activeEvent?'Broadcast studio':'Start a broadcast'}
       </h1>
       <p className={styles.sourceIntro}>
-        {activeEvent?'Manage the current event before starting another.':
+        {activeEvent?'Manage your current event before starting another.':
           'Choose a source, add your details, then go live when you’re ready.'}
       </p>
       {activeEvent&&<div className={[styles.activeNotice,
@@ -54,7 +54,7 @@ export function BroadcastSourceSelector({activeEvent}:{activeEvent?:ActiveEvent|
           <span className={styles.activeNoticeDescription}>
             {activeEvent.state!=='live'
               ? 'This event may have disconnected. Review or end it before starting a new one.'
-              : 'An event is already marked live. Please end it before publishing another.'}
+              : 'Your event is already marked live. Other newsroom members can broadcast independently.'}
           </span>
         </div>
         <div className={styles.activeNoticeActions}>
