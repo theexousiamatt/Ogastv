@@ -79,6 +79,10 @@ assert.equal(new Set(viewerOffers.map(viewer=>viewer.sessionDescription.sdp)).si
 const selectedCard = /aria-current="true"[^>]*href="\/live\?event=(\d+)"/;
 const fourCameraHub = (await hub()).replaceAll('<!-- -->','');
 assert.ok(/4 on air/.test(fourCameraHub),'All four cameras appear simultaneously');
+assert.equal((fourCameraHub.match(/class="ogas-live-hub__badge"/g)||[]).length,4,
+  'Each camera card has a visible Live badge');
+assert.equal((fourCameraHub.match(/class="ogas-live-hub__selected"/g)||[]).length,1,
+  'Only the active card is marked Watching');
 const initialSelection = fourCameraHub.match(selectedCard)?.[1];
 assert.ok(cameras.some(camera=>String(camera.eventId)===initialSelection));
 
@@ -99,6 +103,8 @@ for (const event of [...cameras,ytA,ytB]) {
 }
 const mixedHub = (await hub()).replaceAll('<!-- -->','');
 assert.ok(/6 on air/.test(mixedHub),'The hub lists four cameras and two YouTube sources');
+assert.ok(mixedHub.includes('https://i.ytimg.com/vi/AbC012_xY-z/hqdefault.jpg'),
+  'YouTube cards use the video thumbnail');
 assert.equal(mixedHub.match(selectedCard)?.[1],initialSelection,
   'New publishers do not switch a viewer away from the default feed');
 

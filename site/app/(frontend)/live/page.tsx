@@ -5,7 +5,7 @@ import { LiveBroadcastStage } from '../../../components/LiveBroadcastStage';
 import { YouTubeLiveStage } from '../../../components/YouTubeLiveStage';
 import { isYouTubeLiveVideoId } from '../../../lib/youtube-live';
 import Link from 'next/link';
-import { CirclePlay, MonitorPlay, Radio } from 'lucide-react';
+import { AudioLines, Play, Radio, Video } from 'lucide-react';
 import { LiveHubRefresh } from '../../../components/LiveHubRefresh';
 import './live.css';
 
@@ -16,7 +16,10 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
   const query=await searchParams;
   const cms=await getPayload({config});
   const events=await cms.find({
-    collection:'live-events',overrideAccess:true,draft:false,depth:0,pagination:false,sort:['actualStart','id'],
+    collection:'live-events',overrideAccess:true,draft:false,depth:1,pagination:false,sort:['actualStart','id'],
+    select:{title:true,venue:true,artwork:true,sourceType:true,youtubeVideoId:true,publisherSessionId:true,
+      description:true,actualStart:true,actualEnd:true,updatedAt:true},
+    populate:{media:{url:true}},
     where:{and:[{_status:{equals:'published'}},{broadcastStatus:{equals:'live'}},
       {actualEnd:{exists:false}}]},
   });
@@ -27,7 +30,8 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
     if(event.actualEnd)return false;
     if(event.sourceType==='youtube')return isYouTubeLiveVideoId(event.youtubeVideoId);
     if(event.sourceType!=='cloudflare'||!event.publisherSessionId)return false;
-    const started=Date.parse(event.actualStart||event.updatedAt||'');
+    const start=event.actualStart||event.updatedAt;
+    const started=typeof start==='string'?Date.parse(start):NaN;
     return Number.isFinite(started)&&started<=now&&now-started<24*60*60*1000;
   });
   const requested=typeof query.event==='string'?query.event:null;
@@ -49,22 +53,37 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
           <h2 id="live-hub-title">Live broadcasts</h2>
           <span><Radio size={14} aria-hidden="true"/> {active.length} on air</span>
         </div>
-        <ul className="ogas-live-hub__list">
+        <ul className="ogas-live-hub__list" role="list">
           {active.map(event=>{
             const selected=live?.id===event.id;
             const source=event.sourceType==='youtube'?'YouTube':'Field broadcast';
+            const title=typeof event.title==='string'?event.title:'Live coverage';
+            const venue=typeof event.venue==='string'?event.venue:'';
+            const artwork=event.artwork && typeof event.artwork==='object' && 'url' in event.artwork
+              ? event.artwork.url
+              : null;
+            const cover=typeof artwork==='string'&&artwork ? artwork :
+              event.sourceType==='youtube'&&isYouTubeLiveVideoId(event.youtubeVideoId)
+                ? 'https://i.ytimg.com/vi/'+event.youtubeVideoId+'/hqdefault.jpg'
+                : null;
             return <li key={event.id}>
               <Link href={'/live?event='+event.id} scroll={false} prefetch={false}
                 aria-current={selected?'true':undefined} className="ogas-live-hub__card"
-                aria-label={`${event.title}${event.venue?`, ${event.venue}`:''}, ${source}, ${selected?'now watching':'watch live'}`}>
-                <span className="ogas-live-hub__icon" aria-hidden="true">
-                  {selected?<MonitorPlay size={19}/>:<CirclePlay size={21}/>}
+                aria-label={`${title}${venue?`, ${venue}`:''}, ${source}, ${selected?'now watching':'watch live'}`}>
+                <span className="ogas-live-hub__cover" data-tone={Number(event.id)%4}>
+                  {cover
+                    ? <img src={cover} alt="" loading="lazy" decoding="async"/>
+                    : <Video className="ogas-live-hub__illustration" aria-hidden="true" size={64} strokeWidth={1.3}/>}
+                  <span className="ogas-live-hub__badge"><span aria-hidden="true"/>Live</span>
+                  <span className="ogas-live-hub__control" aria-hidden="true">
+                    {selected?<AudioLines size={16}/>:<Play size={15} fill="currentColor"/>}
+                  </span>
                 </span>
                 <span className="ogas-live-hub__copy">
-                  <strong>{event.title}</strong>
-                  <span>{event.venue||source}</span>
+                  <strong>{title}</strong>
+                  <span>{venue||source}</span>
+                  {selected&&<span className="ogas-live-hub__selected">Watching</span>}
                 </span>
-                {selected&&<span className="ogas-live-hub__selected">Watching</span>}
               </Link>
             </li>;
           })}
