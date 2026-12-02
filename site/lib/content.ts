@@ -169,6 +169,7 @@ export type HomepageCuration = {
 };
 
 export type StudioEpisode = {
+  liveEventId?: number;
   id: string;
   title: string;
   description: string;

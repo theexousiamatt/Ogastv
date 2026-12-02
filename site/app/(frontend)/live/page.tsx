@@ -4,6 +4,7 @@ import config from '../../../payload.config';
 import { LiveBroadcastStage } from '../../../components/LiveBroadcastStage';
 import { YouTubeLiveStage } from '../../../components/YouTubeLiveStage';
 import { isYouTubeLiveVideoId } from '../../../lib/youtube-live';
+import { BroadcastConversation } from '../../../components/BroadcastConversation';
 import Link from 'next/link';
 import { AudioLines, Play, Radio, Video } from 'lucide-react';
 import { LiveHubRefresh } from '../../../components/LiveHubRefresh';
@@ -104,6 +105,7 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
                 <p>{active.length?'Choose another live broadcast.':'Our next broadcast will appear here when we go live.'}</p>
               </div>
             </div>}
+        {live&&<BroadcastConversation key={live.id} eventId={Number(live.id)}/>}
       </section>
     </div>
   </div>;
