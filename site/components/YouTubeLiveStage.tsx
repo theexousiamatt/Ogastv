@@ -16,13 +16,14 @@ export function YouTubeLiveStage({eventId,videoId,title,description}:{
   const [state,setState]=useState<State>('live');
   const [endedAt,setEndedAt]=useState<string|null>(null);
   useEffect(()=>{
+    const controller=new AbortController();
     let mounted=true,checking=false;
     async function check(){
       if(!mounted||checking)return;
       checking=true;
       try{
         const response=await fetch('/api/ogas-live/status?eventId='+eventId,{
-          cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}
+          cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal
         });
         if(!response.ok)return; // Never mislabel an event based on a network error.
         const result=await response.json() as {state?:State;actualEnd?:string|null};
@@ -34,8 +35,15 @@ export function YouTubeLiveStage({eventId,videoId,title,description}:{
       }catch{/* Try again on the next poll */}finally{checking=false}
     }
     void check();
-    const timer=setInterval(()=>void check(),2000);
-    return ()=>{mounted=false;clearInterval(timer)};
+    const checkWhenVisible=()=>{if(document.visibilityState==='visible')void check()};
+    const timer=setInterval(checkWhenVisible,5000);
+    document.addEventListener('visibilitychange',checkWhenVisible);
+    return ()=>{
+      mounted=false;
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',checkWhenVisible);
+    };
   },[eventId]);
 
   const ended=state==='ended',playing=state==='live';

@@ -32,6 +32,7 @@ export async function getStudioArchive(limit = 36): Promise<StudioEpisode[]> {
           typeof event.title !== 'string' || !event.title.trim()) return [];
       return [{
         id: 'live-' + event.id,
+        liveEventId: Number(event.id),
         title: event.title,
         description: typeof event.description === 'string' ? event.description : '',
         youtubeVideoId: event.youtubeVideoId,
@@ -45,7 +46,8 @@ export async function getStudioArchive(limit = 36): Promise<StudioEpisode[]> {
     // An editor may also publish a broadcast as a curated episode. Prefer the
     // editorial episode to avoid displaying the same YouTube video twice.
     const seen = new Set<string>();
-    return [...episodes, ...recordings]
+    const eventByVideo = new Map(recordings.map(item => [item.youtubeVideoId, item.liveEventId]));
+    return [...episodes.map(item => ({...item, liveEventId:eventByVideo.get(item.youtubeVideoId)})), ...recordings]
       .sort((a,b) => Date.parse(b.releasedAt || '') - Date.parse(a.releasedAt || '') || 0)
       .filter(item => {
         if (seen.has(item.youtubeVideoId)) return false;

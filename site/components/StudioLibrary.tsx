@@ -3,10 +3,11 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Clapperboard, Grid2X2, Layers3, List, Radio, Search, X } from 'lucide-react';
 import { YouTubeArchivePlayer } from './YouTubeArchivePlayer';
+import { BroadcastConversation } from './BroadcastConversation';
 import styles from './StudioLibrary.module.css';
 
 export type LibraryVideo={
-  id:string;title:string;description:string;youtubeVideoId:string;
+  liveEventId?:number;id:string;title:string;description:string;youtubeVideoId:string;
   releasedAt?:string;programmeTitle?:string;thumbnail:string;
 };
 type Order='newest'|'oldest';
@@ -19,6 +20,7 @@ function isReplay(v:LibraryVideo){return v.id.startsWith('live-')}
 function category(v:LibraryVideo){return isReplay(v)?'Live coverage':(v.programmeTitle||'Programmes').trim()}
 function categoryKey(value:string){return value.toLocaleLowerCase('en-NG').trim()}
 export function StudioLibrary({videos}:{videos:LibraryVideo[]}){
+  const [openThread,setOpenThread]=useState<string|null>(null);
   const [query,setQuery]=useState('');
   const deferredQuery=useDeferredValue(query);
   const [filter,setFilter]=useState('all');
@@ -115,6 +117,11 @@ export function StudioLibrary({videos}:{videos:LibraryVideo[]}){
               <span aria-hidden="true">·</span>
               <span className={styles.date}><CalendarDays size={13} aria-hidden="true"/>{readableDate(video.releasedAt)}</span></div>
             {view==='list'&&video.description&&<p className={styles.description}>{video.description}</p>}
+            {video.liveEventId&&<div>
+              <button type="button" aria-expanded={openThread===video.id}
+                onClick={()=>setOpenThread(openThread===video.id?null:video.id)}>Comments and reactions</button>
+              {openThread===video.id&&<BroadcastConversation eventId={video.liveEventId}/>}
+            </div>}
           </div>
         </article>)}
       </div>:<div className={styles.empty}>

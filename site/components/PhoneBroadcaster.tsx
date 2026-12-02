@@ -184,8 +184,10 @@ export function PhoneBroadcaster({eventId,title='',onStatusChange,embedded=false
     media.current?.getAudioTracks().forEach(t=>t.enabled=!next);
     setMuted(next);
   }
+  const starting = useRef(false);
   async function goLive(){
-    if(blockedByActiveEvent || !media.current || status!=='preview')return;
+    if(blockedByActiveEvent || !media.current || status!=='preview' || starting.current)return;
+    starting.current=true;
     setError('');setStatus('connecting');setQuality(null);setCopied(false);
     try{
       const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
@@ -216,8 +218,13 @@ export function PhoneBroadcaster({eventId,title='',onStatusChange,embedded=false
     }catch(e){
       connection.current?.close();connection.current=null;
       setError(e instanceof Error?e.message:'Could not start broadcasting');
+      if(session.current && activeEventId.current){
+        void signal(activeEventId.current,{action:'abandon',sessionId:session.current}).catch(()=>{});
+      }
       session.current='';
       setStatus('preview');
+    } finally {
+      starting.current=false;
     }
   }
   async function end(){

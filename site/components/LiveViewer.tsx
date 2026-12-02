@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Radio, CheckCircle2 } from 'lucide-react';
 
 type PublicStatus={state:'live'|'ended'|'offline';actualEnd:string|null};
-async function call(eventId:number,body:object) {
+async function call(eventId:number,body:object,signal:AbortSignal) {
   const response=await fetch('/api/ogas-live',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({eventId,...body}),cache:'no-store'});
+    body:JSON.stringify({eventId,...body}),cache:'no-store',signal});
   const json=await response.json();
   if(!response.ok) throw new Error(json.error||'Could not connect to broadcast');
   return json;
@@ -57,6 +57,7 @@ export function LiveViewer({eventId,onEnded}:{eventId:number;onEnded?:(timestamp
   const [attempt,setAttempt]=useState(0);
 
   useEffect(()=>{
+    const controller=new AbortController();
     let alive=true;
     let terminated=false;
     let checking=false;
@@ -82,7 +83,7 @@ export function LiveViewer({eventId,onEnded}:{eventId:number;onEnded?:(timestamp
       checking=true;
       try{
         const response=await fetch('/api/ogas-live/status?eventId='+eventId,{
-          cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}
+          cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal
         });
         if(!response.ok)return; // A temporary network error must never end a broadcast.
         const data=await response.json() as PublicStatus;
@@ -94,15 +95,21 @@ export function LiveViewer({eventId,onEnded}:{eventId:number;onEnded?:(timestamp
     }
     setState('loading');setMessage('');
     void checkStatus();
-    const poll=setInterval(()=>void checkStatus(),2000);
+    const checkWhenVisible=()=>{if(document.visibilityState==='visible')void checkStatus()};
+    const poll=setInterval(checkWhenVisible,5000);
+    document.addEventListener('visibilitychange',checkWhenVisible);
     async function join(){
       try{
         const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
         connection.current=pc;
         pc.addEventListener('connectionstatechange',()=>{
           if(!alive||terminated||pc!==connection.current)return;
-          if(pc.connectionState==='connected')clearDisconnect();
+          if(pc.connectionState==='connected'){
+            clearDisconnect();
+            if(video.current?.videoWidth)setState('playing');
+          }
           if(pc.connectionState==='failed'||pc.connectionState==='closed'){
+            close();
             setMessage('The live connection was interrupted. Try reconnecting.');
             setState('error');
           }else if(pc.connectionState==='disconnected'&&!disconnected){
@@ -125,13 +132,13 @@ export function LiveViewer({eventId,onEnded}:{eventId:number;onEnded?:(timestamp
             void video.current.play().catch(()=>{});
           }
         });
-        const init=await call(eventId,{action:'watch'});
+        const init=await call(eventId,{action:'watch'},controller.signal);
         if(!alive||terminated){pc.close();return}
         await pc.setRemoteDescription(init.sessionDescription);
         await pc.setLocalDescription(await pc.createAnswer());
         await iceDone(pc);
         if(!alive||terminated){pc.close();return}
-        await call(eventId,{action:'answer',sessionId:init.sessionId,ticket:init.ticket,sessionDescription:pc.localDescription});
+        await call(eventId,{action:'answer',sessionId:init.sessionId,ticket:init.ticket,sessionDescription:pc.localDescription},controller.signal);
         if(!alive||terminated){pc.close();return}
         const el=video.current;
         if(!el)throw new Error('Live player unavailable');
@@ -148,7 +155,14 @@ export function LiveViewer({eventId,onEnded}:{eventId:number;onEnded?:(timestamp
       }
     }
     void join();
-    return ()=>{alive=false;terminated=true;clearInterval(poll);close()};
+    return ()=>{
+      alive=false;
+      terminated=true;
+      controller.abort();
+      clearInterval(poll);
+      document.removeEventListener('visibilitychange',checkWhenVisible);
+      close();
+    };
   },[eventId,attempt]);
 
   return <div className={'ogas-live-viewer'+(portrait?' ogas-live-viewer--portrait':'')}
