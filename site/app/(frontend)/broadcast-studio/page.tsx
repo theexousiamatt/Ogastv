@@ -29,11 +29,11 @@ export default async function BroadcastStudio() {
   // Query the active event independently: it might not be one of the ten
   // most recently edited history records shown further down this page.
   const activeEvents=await cms.find({collection:'live-events',overrideAccess:true,draft:false,
-    depth:0,limit:1,sort:'-updatedAt',where:{and:[
-      {_status:{equals:'published'}},{broadcastStatus:{equals:'live'}},
+    depth:0,limit:25,sort:'-updatedAt',where:{and:[
+      {_status:{equals:'published'}},{broadcastStatus:{in:['live','interrupted']}},
       {actualEnd:{exists:false}}
     ]}});
-  const activeEvent=activeEvents.docs[0];
+  const activeEvent=activeEvents.docs.find(event=>String(event.broadcasterStaffId)===String(actor.id));
   // A previous broadcaster can leave a CMS event marked LIVE after disconnecting.
   // Keep it visible for staff to review, but do not claim the video is transmitting.
   const activeState=activeEvent?studioBroadcastStatus({
@@ -52,6 +52,7 @@ export default async function BroadcastStudio() {
       sourceType:activeEvent.sourceType==='youtube'?'youtube':'cloudflare',
       videoId:typeof activeEvent.youtubeVideoId==='string'?activeEvent.youtubeVideoId:null
     }:null}/>
+    {activeEvents.docs.length>0&&<section className={styles.history} aria-label="Active broadcasts"><h2>On air / connection review ({activeEvents.docs.length})</h2><div className={styles.historyList}>{activeEvents.docs.map(event=><a key={event.id} className={styles.historyItem} href={'/broadcast-studio/'+event.id}><span>{event.title}</span><span>{event.broadcastStatus==='live'?'LIVE':'CHECK CONNECTION'}</span></a>)}</div></section>}
     <details className={styles.history}>
       <summary className={styles.historySummary}>Previous and scheduled broadcasts</summary>
       <p className={styles.historyHelper}>Start a new broadcast above, or choose an existing event below. Older events remain available for reference.</p>
