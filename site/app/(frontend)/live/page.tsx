@@ -7,6 +7,8 @@ import { isYouTubeLiveVideoId } from '../../../lib/youtube-live';
 import { BroadcastConversation } from '../../../components/BroadcastConversation';
 import Link from 'next/link';
 import { AudioLines, Play, Radio, Video } from 'lucide-react';
+import { CopyBroadcastLink } from '../../../components/CopyBroadcastLink';
+import { liveBroadcastHref } from '../../../lib/live-broadcast-link';
 import { LiveHubRefresh } from '../../../components/LiveHubRefresh';
 import './live.css';
 
@@ -68,7 +70,7 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
                 ? 'https://i.ytimg.com/vi/'+event.youtubeVideoId+'/hqdefault.jpg'
                 : null;
             return <li key={event.id}>
-              <Link href={'/live?event='+event.id} scroll={false} prefetch={false}
+              <Link href={liveBroadcastHref(Number(event.id))} scroll={false} prefetch={false}
                 aria-current={selected?'true':undefined} className="ogas-live-hub__card"
                 aria-label={`${title}${venue?`, ${venue}`:''}, ${source}, ${selected?'now watching':'watch live'}`}>
                 <span className="ogas-live-hub__cover" data-tone={Number(event.id)%4}>
@@ -105,7 +107,10 @@ export default async function LivePage({searchParams}:{searchParams:Promise<{eve
                 <p>{active.length?'Choose another live broadcast.':'Our next broadcast will appear here when we go live.'}</p>
               </div>
             </div>}
-        {live&&<BroadcastConversation key={live.id} eventId={Number(live.id)}/>}
+        {live&&<>
+          <CopyBroadcastLink key={'share-'+live.id} eventId={Number(live.id)} className="ogas-live-page__share"/>
+          <BroadcastConversation key={live.id} eventId={Number(live.id)}/>
+        </>}
       </section>
     </div>
   </div>;
