@@ -98,7 +98,9 @@ await expectStatus(youtube({action:'end',eventId:ytA.eventId}, [reporterB,report
 await expectStatus(cloudflare({action:'stop',eventId:ytA.eventId}, admin), 409);
 for (const event of [...cameras,ytA,ytB]) {
   assert.equal((await publicStatus(event.eventId)).state,'live');
-  assert.equal((await hub(event.eventId)).match(selectedCard)?.[1],String(event.eventId),
+  const broadcastPage = await hub(event.eventId);
+  assert.match(broadcastPage,/>Copy broadcast link<\/span>/);
+  assert.equal(broadcastPage.match(selectedCard)?.[1],String(event.eventId),
     'The shareable link selects its own feed');
 }
 const mixedHub = (await hub()).replaceAll('<!-- -->','');

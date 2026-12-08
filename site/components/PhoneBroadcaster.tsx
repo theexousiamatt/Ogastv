@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Mic, MicOff, Radio, RotateCcw, Square } from 'lucide-react';
+import { CopyBroadcastLink } from './CopyBroadcastLink';
+import { liveBroadcastHref } from '../lib/live-broadcast-link';
 import { formatBroadcastDiagnostics, measureBroadcastQuality } from './broadcastQuality';
 import type { BroadcastQuality, BroadcastStat, OutboundSnapshot } from './broadcastQuality';
 import styles from './PhoneBroadcaster.module.css';
@@ -88,6 +90,7 @@ export function PhoneBroadcaster({eventId,title='',onStatusChange,embedded=false
   const [streamProfile,setStreamProfile]=useState<StreamProfile>('hd');
   const [status,setStatus]=useState<'idle'|'preview'|'connecting'|'live'|'ended'>('idle');
   useEffect(()=>{onStatusChange?.(status)},[onStatusChange,status]);
+  const [publicEventId,setPublicEventId]=useState<number|null>(null);
   const [error,setError]=useState('');
   const [confirmEnd,setConfirmEnd]=useState(false);
   const [ending,setEnding]=useState(false);
@@ -214,7 +217,7 @@ export function PhoneBroadcaster({eventId,title='',onStatusChange,embedded=false
       await pc.setRemoteDescription(result.sessionDescription);
       await connected(pc);
       await signal(currentId,{action:'go-live',sessionId:session.current});
-      setSeconds(0);setStatus('live');
+      setSeconds(0);setPublicEventId(currentId);setStatus('live');
     }catch(e){
       connection.current?.close();connection.current=null;
       setError(e instanceof Error?e.message:'Could not start broadcasting');
@@ -363,7 +366,10 @@ export function PhoneBroadcaster({eventId,title='',onStatusChange,embedded=false
       <p style={{fontSize:11,color:'#777',margin:'8px 0 0'}}>These are encoder and network indicators, not an assessment of focus or lighting. Measurements may be unavailable in some browsers. Sent video is not an upload-speed test.</p>
     </div>}
     {error&&<p role="alert" style={{padding:14,color:'#a21d24',background:'#fff1f1',borderRadius:12,marginTop:15}}>{error}</p>}
-    {live&&<p className={styles.liveLink}><a href="/live" target="_blank" rel="noopener noreferrer">View public live page ↗</a></p>}
+    {live&&publicEventId!==null&&<div className={styles.liveLink}>
+      <a href={liveBroadcastHref(publicEventId)} target="_blank" rel="noopener noreferrer">View this broadcast ↗</a>
+      <CopyBroadcastLink key={publicEventId} eventId={publicEventId} className={styles.secondaryButton}/>
+    </div>}
     <p className={styles.footerNote}>Keep this tab open during your broadcast. A stable connection gives your viewers a better picture.</p>
   </section>;
 }

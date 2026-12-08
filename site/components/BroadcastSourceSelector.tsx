@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, CheckCircle2, RadioTower, RefreshCw, Youtube } from 'lucide-react';
+import { liveBroadcastHref } from '../lib/live-broadcast-link';
 import { PhoneBroadcaster } from './PhoneBroadcaster';
 import { YouTubeBroadcaster } from './YouTubeBroadcaster';
 import styles from './YouTubeBroadcaster.module.css';
@@ -31,8 +32,8 @@ export function BroadcastSourceSelector({activeEvent}:{activeEvent?:ActiveEvent|
         <span className={styles.eyebrow}>OgasTV / Newsroom</span>
         <div className={styles.headerActions}>
           <a href="/studio/manage">All events</a>
-          <a href="/live" target="_blank" rel="noopener noreferrer">
-            Public live page <ArrowUpRight size={14} aria-hidden="true"/>
+          <a href={activeEvent?.state==='live'?liveBroadcastHref(activeEvent.id):'/live'} target="_blank" rel="noopener noreferrer">
+            {activeEvent?.state==='live'?'View this broadcast':'Live hub'} <ArrowUpRight size={14} aria-hidden="true"/>
           </a>
         </div>
       </div>

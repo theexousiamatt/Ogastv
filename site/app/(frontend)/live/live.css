@@ -148,6 +148,23 @@
   padding: 0 0 18px;
   border-bottom: 1px solid #e9e8e5;
 }
+.ogas-live-page__share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 14px;
+  border: 1px solid #e2e4df;
+  border-radius: 999px;
+  background: white;
+  color: #28382d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ogas-live-page__share:hover { background: #f4f8f3; }
 .ogas-live-page__status {
   display: inline-flex;
   align-items: center;
