@@ -21,6 +21,7 @@ export const Staff: CollectionConfig = {
     },
     forgotPassword: {
       minRequestInterval: 60_000,
+      expiration: 60 * 60 * 1000,
       generateEmailSubject: () => 'Reset your OgasTV Studio password',
       generateEmailHTML: ({ token } = {}) => {
         if (!token) throw new Error('Missing password-reset token');
@@ -64,6 +65,18 @@ export const Staff: CollectionConfig = {
     { name: 'portrait', type: 'upload', relationTo: 'media' },
   ],
   hooks: {
+    beforeOperation: [
+      ({ args, operation }) => {
+        // Do not let the public recovery endpoint invalidate private invitations
+        // or send sensitive tokens to Payload's fallback logger without SMTP.
+        if (operation === 'forgotPassword'
+          && !(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SMTP_FROM_ADDRESS)
+          && !('disableEmail' in args && args.disableEmail === true)) {
+          throw new Error('Email recovery is unavailable.');
+        }
+        return args;
+      },
+    ],
     beforeChange: [
       async ({ req, data, operation }) => {
         if (operation === 'create' && getStaff(req.user) && !canAssignStaffRole(req.user, data.role || 'journalist')) {
