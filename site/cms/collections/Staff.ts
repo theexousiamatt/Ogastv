@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload';
+import type { CollectionConfig, Where } from 'payload';
 import { getStaff, hasRole, isStaff, staffRoles, canManageEditorialTeam, canAssignStaffRole } from '../access';
 import { FIRST_ADMIN_EMAIL } from '../first-admin-invite';
 
@@ -38,7 +38,7 @@ export const Staff: CollectionConfig = {
     admin: ({ req }) => isStaff(req.user),
     read: ({ req }) =>
       hasRole(req.user, 'administrator') ? true :
-      hasRole(req.user, 'editor_in_chief') ? { or: [{ id: { equals: getStaff(req.user)!.id } }, { role: { in: ['editor', 'journalist'] } }] } :
+      hasRole(req.user, 'editor_in_chief') ? ({ or: [{ id: { equals: getStaff(req.user)!.id } }, { role: { in: ['editor', 'journalist'] } }] } as Where) :
       getStaff(req.user) ? { id: { equals: getStaff(req.user)!.id } } : false,
     // Staff registration is NEVER public. The one-time invitation is a server-side
     // Local API operation; it does not open this REST access check.
@@ -56,7 +56,7 @@ export const Staff: CollectionConfig = {
       name: 'role', type: 'select', required: true, defaultValue: 'journalist',
       options: staffRoles.map((role) => ({ label: role.replace(/_/g, ' '), value: role })),
       access: {
-        create: ({ req }) => hasRole(req.user, 'administrator'),
+        create: ({ req }) => canManageEditorialTeam(req.user),
         update: ({ req }) => hasRole(req.user, 'administrator'),
       },
     },
