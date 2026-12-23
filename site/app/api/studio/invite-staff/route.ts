@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayload } from 'payload';
 import config from '@payload-config';
-import { getStaff, hasRole, staffRoles } from '../../../../cms/access';
+import { getStaff, canManageEditorialTeam, canAssignStaffRole, staffRoles } from '../../../../cms/access';
 import type { StaffRole } from '../../../../cms/access';
 
 export const runtime='nodejs';
@@ -13,7 +13,7 @@ export async function POST(req:NextRequest){
   if(req.headers.get('origin')!==allowedOrigin)return NextResponse.json({message:'Request blocked.'},{status:403});
   const payload=await getPayload({config});
   const {user}=await payload.auth({headers:req.headers});
-  if(!hasRole(user,'administrator'))return NextResponse.json({message:'Administrator access required.'},{status:403});
+  if(!canManageEditorialTeam(user))return NextResponse.json({message:'Newsroom management access required.'},{status:403});
   if(!process.env.SMTP_HOST||!process.env.SMTP_USER||!process.env.SMTP_PASS||!process.env.SMTP_FROM_ADDRESS)
     return NextResponse.json({message:'Connect newsroom SMTP email before inviting staff. No invitation has been sent.'},{status:503});
   let data:{email?:string;name?:string;role?:string};
@@ -23,7 +23,7 @@ export async function POST(req:NextRequest){
   const role=data.role as StaffRole;
   if(!/^.+@.+\..+$/.test(email)||email.length>200||name.length<2||name.length>100||!staffRoles.includes(role))
     return NextResponse.json({message:'Provide a valid name, email and staff role.'},{status:400});
-  if(!getStaff(user))return NextResponse.json({message:'Access denied.'},{status:403});
+  if(!getStaff(user)||!canAssignStaffRole(user,role))return NextResponse.json({message:'Access denied.'},{status:403});
   try{
     // A random temporary password is never sent to the browser. User must verify
     // their email and request a personal reset before signing in.

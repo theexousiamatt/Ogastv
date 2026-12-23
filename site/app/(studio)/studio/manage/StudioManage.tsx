@@ -161,7 +161,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
   const tabs=useMemo(()=>{
     const available:Tab[]=[];
     if(['administrator','editor_in_chief'].includes(role))available.push('homepage');
-    if(role==='administrator')available.push('team');
+    if(['administrator','editor_in_chief'].includes(role))available.push('team');
     if(['administrator','editor_in_chief','editor'].includes(role))available.push('programmes','episodes','live-events');
     if(['administrator','editor_in_chief','editor','moderator'].includes(role))available.push('community');
     return available;
@@ -172,7 +172,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
   const [selected,setSelected]=useState<string>('new');
   const [form,setForm]=useState<Record<string,any>>({});
   const [homepage,setHomepage]=useState<Record<string,any>>({});
-  const [invite,setInvite]=useState({name:'',email:'',role:'journalist'});
+  const [invite,setInvite]=useState({name:'',email:'',role:'editor'});
   const [credential,setCredential]=useState<{email:string;temporaryPassword:string}|null>(null);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(false);
@@ -313,24 +313,24 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
     finally{setBusy(false);}
   };
   const inviteStaff=async(event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();if(!emailReady||busy||role!=='administrator')return;
+    event.preventDefault();if(!emailReady||busy||!['administrator','editor_in_chief'].includes(role))return;
     setBusy(true);setError('');setSuccess('');
     try{
       const response=await request('/api/studio/invite-staff',{method:'POST',
         headers:{'Content-Type':'application/json'},body:JSON.stringify(invite)});
-      setInvite({name:'',email:'',role:'journalist'});
+      setInvite({name:'',email:'',role:'editor'});
       await loadTab('team');setSuccess(response.message||'Staff invitation created.');
     }catch(e){setError(e instanceof Error?e.message:'Could not invite staff.');}
     finally{setBusy(false);}
   };
   const provisionStaff=async(event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();if(busy||role!=='administrator')return;
+    event.preventDefault();if(busy||!['administrator','editor_in_chief'].includes(role))return;
     setBusy(true);setError('');setSuccess('');setCredential(null);
     try{
       const response=await request('/api/studio/provision-staff',{method:'POST',
         headers:{'Content-Type':'application/json'},body:JSON.stringify(invite)});
       setCredential({email:String(response.email),temporaryPassword:String(response.temporaryPassword)});
-      setInvite({name:'',email:'',role:'journalist'});
+      setInvite({name:'',email:'',role:'editor'});
       await loadTab('team');
       setSuccess('Staff account created. Copy the temporary password below before leaving this page.');
     }catch(e){setError(e instanceof Error?e.message:'Could not create staff account.');}
@@ -423,12 +423,12 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
           {active==='team'&&<>
             <div className="ogas-manage__surface">
               <h3 className="ogas-manage__subheading">Staff and permissions</h3>
-              <p className="ogas-manage__aside">Your Super administrator account can add other admins, editors and newsroom staff. Only administrators can grant or change team roles, and you cannot change your own role here.</p>
+              <p className="ogas-manage__aside">Invite newsroom staff. Editors-in-chief can add editors and journalists; only administrators can change existing roles.</p>
               {entries.length?<div className="ogas-manage__list">
                 {entries.map(staff=><div className="ogas-manage__row" style={{padding:'13px 0',borderBottom:'1px solid #eceee8'}} key={String(staff.id)}>
                   <div><strong>{String(staff.name||'Unnamed staff')}</strong><div className="ogas-manage__meta">{String(staff.email||'')}</div></div>
                   <select aria-label={'Role for '+staff.name} value={String(staff.role||'journalist')}
-                    disabled={busy||String(staff.id)===staffId}
+                    disabled={busy||role!=='administrator'||String(staff.id)===staffId}
                     onChange={event=>void changeStaffRole(String(staff.id),event.target.value)}>
                     {roles.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}
                   </select>
@@ -442,7 +442,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
                 <label>Full name<input required maxLength={100} value={invite.name} onChange={event=>setInvite(old=>({...old,name:event.target.value}))} placeholder="Staff member's name"/></label>
                 <label>Work email<input type="email" required value={invite.email} onChange={event=>setInvite(old=>({...old,email:event.target.value}))} placeholder="email@example.com"/></label>
                 <label>Assigned role<select value={invite.role} onChange={event=>setInvite(old=>({...old,role:event.target.value}))}>
-                  {roles.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select>
+                  {roles.filter(item=>role==='administrator'||['editor','journalist'].includes(item.value)).map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select>
                 </label>
                 <button className="ogas-manage__btn ogas-manage__btn--primary" type="submit" disabled={busy}>{busy?'Creating…':emailReady?'Send secure invitation':'Create staff account'}<ArrowRight size={15}/></button>
               </form>

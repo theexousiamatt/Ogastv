@@ -1,5 +1,5 @@
 import type { CollectionConfig, Where } from 'payload';
-import { canPublish, canReview, editorial, getStaff, hasRole } from '../access';
+import { canPublish, canPublishArticles, canReview, editorial, getStaff, hasRole } from '../access';
 
 export const Articles: CollectionConfig = {
   slug: 'articles',
@@ -44,8 +44,8 @@ export const Articles: CollectionConfig = {
 
         // A published article is an editorial record: updates must be supervised
         // by a publishing authority, even if the incoming patch omits _status.
-        if (operation === 'update' && originalDoc?._status === 'published' && !canPublish(req.user)) {
-          throw new Error('Only the Editor-in-Chief or Administrator may edit published articles.');
+        if (operation === 'update' && originalDoc?._status === 'published' && !canPublishArticles(req.user)) {
+          throw new Error('Only an authorized editor may edit published articles.');
         }
 
         if (hasRole(req.user, 'journalist')) {
@@ -59,8 +59,8 @@ export const Articles: CollectionConfig = {
             throw new Error('An editor must review and approve this article.');
           }
         }
-        if (data._status === 'published' && !canPublish(req.user)) {
-          throw new Error('Only the Editor-in-Chief or Administrator can publish.');
+        if (data._status === 'published' && !canPublishArticles(req.user)) {
+          throw new Error('Only an authorized editor can publish.');
         }
         if (data._status === 'published') {
           const state = data.workflowStatus || originalDoc?.workflowStatus;

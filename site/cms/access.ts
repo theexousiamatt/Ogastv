@@ -23,3 +23,8 @@ export const canPublish = (user: unknown): boolean =>
   hasRole(user, 'administrator', 'editor_in_chief');
 export const canReview = (user: unknown): boolean =>
   hasRole(user, 'administrator', 'editor_in_chief', 'editor');
+
+// Delegated newsroom management never grants privileged roles.
+export const canManageEditorialTeam = (user: unknown): boolean => hasRole(user, 'administrator', 'editor_in_chief');
+export const canAssignStaffRole = (user: unknown, role: unknown): boolean => staffRoles.includes(role as StaffRole) && (hasRole(user, 'administrator') || (hasRole(user, 'editor_in_chief') && ['editor', 'journalist'].includes(String(role))));
+export const canPublishArticles = (user: unknown): boolean => canReview(user);

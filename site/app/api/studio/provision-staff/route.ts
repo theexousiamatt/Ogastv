@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayload } from 'payload';
 import config from '@payload-config';
-import { hasRole, staffRoles, type StaffRole } from '@/cms/access';
+import { canManageEditorialTeam, canAssignStaffRole, staffRoles, type StaffRole } from '@/cms/access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   const payload = await getPayload({ config });
   const { user } = await payload.auth({ headers: request.headers });
-  if (!hasRole(user, 'administrator')) return reply('Administrator access required.', 403);
+  if (!canManageEditorialTeam(user)) return reply('Newsroom management access required.', 403);
 
   const input = await request.json().catch(() => null) as
     { email?: unknown; name?: unknown; role?: unknown } | null;
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
     || !staffRoles.includes(role)) return reply('Enter a valid name, email and role.', 400);
 
+  if (!canAssignStaffRole(user, role)) return reply('You cannot assign this staff role.', 403);
   const temporaryPassword = randomBytes(36).toString('base64url');
   let newId: string | number | undefined;
   try {
