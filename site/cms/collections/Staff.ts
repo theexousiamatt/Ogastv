@@ -1,6 +1,7 @@
 import type { CollectionConfig, Where } from 'payload';
 import { getStaff, hasRole, isStaff, staffRoles, canManageEditorialTeam, canAssignStaffRole } from '../access';
 import { FIRST_ADMIN_EMAIL } from '../first-admin-invite';
+import { studioOrigin } from '../../lib/studio-origin';
 
 export const Staff: CollectionConfig = {
   slug: 'staff-users',
@@ -8,13 +9,13 @@ export const Staff: CollectionConfig = {
     // Always use secure HTTPS cookies for the public newsroom; allow plain
     // HTTP only for explicitly configured localhost development/CI.
     cookies: {
-      secure: (process.env.NEXT_PUBLIC_SERVER_URL || 'https://ogastvafrica.ng').startsWith('https://'),
+      secure: studioOrigin().startsWith('https://'),
       sameSite: 'Lax',
     },
     verify: {
       generateEmailSubject: () => 'Verify your OgasTV Studio account',
       generateEmailHTML: ({ token }) => {
-        const url = ((process.env.NEXT_PUBLIC_SERVER_URL === 'https://ogastv-cms.inspirarestudio.com') ? 'https://ogastvafrica.ng' : (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000')).replace(/\/$/, '')
+        const url = studioOrigin()
           + '/studio/verify?token=' + encodeURIComponent(token);
         return '<p>Welcome to the OgasTV Nigeria newsroom.</p><p>Verify your account to get started:</p><p><a href="' + url + '">Verify your OgasTV Studio account</a></p>';
       },
@@ -25,7 +26,7 @@ export const Staff: CollectionConfig = {
       generateEmailSubject: () => 'Reset your OgasTV Studio password',
       generateEmailHTML: ({ token } = {}) => {
         if (!token) throw new Error('Missing password-reset token');
-        const url = ((process.env.NEXT_PUBLIC_SERVER_URL === 'https://ogastv-cms.inspirarestudio.com') ? 'https://ogastvafrica.ng' : (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000')).replace(/\/$/, '')
+        const url = studioOrigin()
           + '/studio/reset-password?token=' + encodeURIComponent(token);
         return '<p>A password reset was requested for your OgasTV Studio account.</p><p><a href="' + url + '">Reset your password</a></p><p>If you did not request this, you can ignore this email.</p>';
       },

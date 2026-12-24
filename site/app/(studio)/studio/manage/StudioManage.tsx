@@ -316,7 +316,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
     event.preventDefault();if(busy||!['administrator','editor_in_chief'].includes(role))return;
     setBusy(true);setError('');setSuccess('');setCredential(null);
     try{
-      const response=await request('/api/studio/invite-staff',{method:'POST',
+      const response=await request('/api/studio/invite-staff',{method:'POST',referrerPolicy:'origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify(invite)});
       if(response.delivery==='link'&&typeof response.activationUrl==='string'){
         setCredential({email:String(response.email),activationUrl:response.activationUrl});
@@ -331,7 +331,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
     if(!window.confirm('Create a new password setup link for this member? This invalidates previous reset links.'))return;
     setBusy(true);setError('');setSuccess('');setCredential(null);
     try{
-      const response=await request('/api/studio/invite-staff',{method:'POST',
+      const response=await request('/api/studio/invite-staff',{method:'POST',referrerPolicy:'origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({name:staff.name,email:staff.email,role:staff.role,recovery:true})});
       if(response.delivery==='link'&&typeof response.activationUrl==='string'){
         setCredential({email:String(response.email),activationUrl:response.activationUrl});

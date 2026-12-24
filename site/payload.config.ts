@@ -7,6 +7,7 @@ import { s3Storage } from '@payloadcms/storage-s3';
 import sharp from 'sharp';
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import { Staff } from './cms/collections/Staff';
+import { studioOrigin, studioAllowedOrigins } from './lib/studio-origin';
 import { Readers } from './cms/collections/Readers';
 import { Media } from './cms/collections/Media';
 import { AdBanners } from './cms/collections/AdBanners';
@@ -46,9 +47,8 @@ export default buildConfig({
       auth: { user: process.env.SMTP_USER!, pass: process.env.SMTP_PASS! },
     },
   }) : undefined,
-  serverURL: process.env.NEXT_PUBLIC_SERVER_URL === 'https://ogastv-cms.inspirarestudio.com'
-    ? 'https://ogastvafrica.ng'
-    : (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'),
+  serverURL: studioOrigin(),
+  csrf: studioAllowedOrigins(),
   secret: process.env.PAYLOAD_SECRET || '',
   db: postgresAdapter({
     // Dedicated, unexposed Supabase schema; do not use Supabase's public schema.

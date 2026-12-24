@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayload } from 'payload';
 import config from '@payload-config';
+import { isStudioRequestOriginAllowed, studioOrigin } from '@/lib/studio-origin';
 import { canManageEditorialTeam, canAssignStaffRole, hasRole, staffRoles, type StaffRole } from '@/cms/access';
 
 export const runtime = 'nodejs';
@@ -15,10 +16,8 @@ function reply(message: string, status: number) {
 // Invite delivery is restricted to newsroom managers. The initial random
 // password is never disclosed; staff choose their own through a one-time link.
 export async function POST(request: NextRequest) {
-  const configured = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000';
-  const origin = new URL(configured === 'https://ogastv-cms.inspirarestudio.com'
-    ? 'https://ogastvafrica.ng' : configured).origin;
-  if (request.headers.get('origin') !== origin) return reply('Request blocked.', 403);
+  if (!isStudioRequestOriginAllowed(request.headers)) return reply('This request could not be verified. Open OgasTV Studio directly and try again.', 403);
+  const origin = studioOrigin();
   if (!request.headers.get('content-type')?.startsWith('application/json')
     || Number(request.headers.get('content-length') || 0) > 4096) return reply('Invalid request.', 400);
 

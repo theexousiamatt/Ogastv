@@ -13,7 +13,7 @@ export default function StudioPasswordRecovery({emailReady}:{emailReady:boolean}
     setBusy(true);setError('');
     try{
       const response=await fetch('/api/studio/forgot-password',{
-        method:'POST',credentials:'include',cache:'no-store',
+        method:'POST',credentials:'include',cache:'no-store',referrerPolicy:'origin',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email:email.trim()}),
       });
