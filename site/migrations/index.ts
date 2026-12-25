@@ -6,6 +6,8 @@ import * as migration_20261105_193400_live_cloudflare_fields from './20261105_19
 
 import * as migration_20261106_032000_studio_ads_and_optional_alt from './20261106_032000_studio_ads_and_optional_alt';
 
+import * as conversation from "./20261202_live_conversation";
+
 export const migrations = [
   {
     up: migration_20261105_040516_ogastv_initial_schema.up,
@@ -32,4 +34,5 @@ export const migrations = [
     down: migration_20261106_032000_studio_ads_and_optional_alt.down,
     name: '20261106_032000_studio_ads_and_optional_alt',
   },
+  { up: conversation.up, down: conversation.down, name: "20261202_live_conversation" },
 ];

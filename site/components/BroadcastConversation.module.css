@@ -1,0 +1,12 @@
+.panel { margin-block: 1rem; padding: clamp(1rem,3vw,1.6rem); background: white; color:#202020; border:1px solid #ddd; border-radius:.6rem; }
+.panel h3 { margin:0 0 .8rem; }
+.controls { display:flex; flex-wrap:wrap; gap:.5rem; }
+.panel button { font:inherit; cursor:pointer; background:#fff; color:#202020; border:1px solid #aaa; border-radius:.4rem; padding:.45rem .7rem; }
+.panel button[aria-pressed=true], .panel form button {background:#202020; color:white;}
+.panel button:disabled { opacity:.65; cursor:default; }
+.panel form { display:grid; gap:.5rem; margin-block:1rem; }
+.panel input,.panel textarea { width:100%; box-sizing:border-box; background:white; color:#202020; font:inherit; border:1px solid #aaa; border-radius:.4rem; padding:.6rem; }
+.panel form button { justify-self:start; }
+.comment { padding-block:.7rem; border-top:1px solid #ddd; overflow-wrap:anywhere; }
+.comment p { white-space:pre-wrap; margin:.25rem 0; }
+.comment time { font-size:.8rem; color:#595959; }

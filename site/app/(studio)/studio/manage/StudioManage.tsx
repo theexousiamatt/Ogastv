@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { canDeleteStaffAccount } from '@/cms/access';
 import {
   ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clapperboard, Home,
-  MapPin, Plus, Radio, RefreshCw, ShieldCheck, UserRound, UsersRound,
+  MapPin, Plus, Radio, RefreshCw, ShieldCheck, Trash2, UserRound, UsersRound,
 } from 'lucide-react';
 
 type Tab='homepage'|'team'|'programmes'|'episodes'|'live-events'|'community';
@@ -161,7 +162,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
   const tabs=useMemo(()=>{
     const available:Tab[]=[];
     if(['administrator','editor_in_chief'].includes(role))available.push('homepage');
-    if(role==='administrator')available.push('team');
+    if(['administrator','editor_in_chief'].includes(role))available.push('team');
     if(['administrator','editor_in_chief','editor'].includes(role))available.push('programmes','episodes','live-events');
     if(['administrator','editor_in_chief','editor','moderator'].includes(role))available.push('community');
     return available;
@@ -172,8 +173,8 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
   const [selected,setSelected]=useState<string>('new');
   const [form,setForm]=useState<Record<string,any>>({});
   const [homepage,setHomepage]=useState<Record<string,any>>({});
-  const [invite,setInvite]=useState({name:'',email:'',role:'journalist'});
-  const [credential,setCredential]=useState<{email:string;temporaryPassword:string}|null>(null);
+  const [invite,setInvite]=useState({name:'',email:'',role:'editor'});
+  const [credential,setCredential]=useState<{email:string;activationUrl:string}|null>(null);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
@@ -313,27 +314,47 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
     finally{setBusy(false);}
   };
   const inviteStaff=async(event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();if(!emailReady||busy||role!=='administrator')return;
-    setBusy(true);setError('');setSuccess('');
+    event.preventDefault();if(busy||!['administrator','editor_in_chief'].includes(role))return;
+    setBusy(true);setError('');setSuccess('');setCredential(null);
     try{
-      const response=await request('/api/studio/invite-staff',{method:'POST',
+      const response=await request('/api/studio/invite-staff',{method:'POST',referrerPolicy:'origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify(invite)});
-      setInvite({name:'',email:'',role:'journalist'});
+      if(response.delivery==='link'&&typeof response.activationUrl==='string'){
+        setCredential({email:String(response.email),activationUrl:response.activationUrl});
+      }
+      setInvite({name:'',email:'',role:'editor'});
       await loadTab('team');setSuccess(response.message||'Staff invitation created.');
     }catch(e){setError(e instanceof Error?e.message:'Could not invite staff.');}
     finally{setBusy(false);}
   };
-  const provisionStaff=async(event:React.FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();if(busy||role!=='administrator')return;
+  const recoverStaff=async(staff:Record<string,unknown>)=>{
+    if(role!=='administrator'||busy||staff.role==='administrator')return;
+    if(!window.confirm('Create a new password setup link for this member? This invalidates previous reset links.'))return;
     setBusy(true);setError('');setSuccess('');setCredential(null);
     try{
-      const response=await request('/api/studio/provision-staff',{method:'POST',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify(invite)});
-      setCredential({email:String(response.email),temporaryPassword:String(response.temporaryPassword)});
-      setInvite({name:'',email:'',role:'journalist'});
+      const response=await request('/api/studio/invite-staff',{method:'POST',referrerPolicy:'origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({name:staff.name,email:staff.email,role:staff.role,recovery:true})});
+      if(response.delivery==='link'&&typeof response.activationUrl==='string'){
+        setCredential({email:String(response.email),activationUrl:response.activationUrl});
+      }
+      setSuccess(response.message||'Recovery link created.');
+    }catch(e){setError(e instanceof Error?e.message:'Could not create recovery link.');}
+    finally{setBusy(false);}
+  };
+  const canRemoveStaff=(staff:Doc)=>canDeleteStaffAccount({id:staffId,collection:'staff-users',role},staff);
+  const removeStaff=async(staff:Doc)=>{
+    if(busy||!canRemoveStaff(staff))return;
+    const name=String(staff.name||staff.email||'this member');
+    if(!window.confirm('Permanently delete '+name+'? This removes their sign-in access and pending invitations. Published content remains, but staff attribution and presenter links may need to be reassigned. This cannot be undone.'))return;
+    setBusy(true);setError('');setSuccess('');setCredential(null);
+    try{
+      await request('/api/staff-users/'+encodeURIComponent(String(staff.id)),{
+        method:'DELETE',referrerPolicy:'origin',
+      });
       await loadTab('team');
-      setSuccess('Staff account created. Copy the temporary password below before leaving this page.');
-    }catch(e){setError(e instanceof Error?e.message:'Could not create staff account.');}
+      await loadOptions();
+      setSuccess(name+' has been removed from the newsroom.');
+    }catch(e){setError(e instanceof Error?e.message:'Could not delete staff account.');}
     finally{setBusy(false);}
   };
   const changeStaffRole=async(id:string,newRole:string)=>{
@@ -423,36 +444,40 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
           {active==='team'&&<>
             <div className="ogas-manage__surface">
               <h3 className="ogas-manage__subheading">Staff and permissions</h3>
-              <p className="ogas-manage__aside">Your Super administrator account can add other admins, editors and newsroom staff. Only administrators can grant or change team roles, and you cannot change your own role here.</p>
+              <p className="ogas-manage__aside">Editors-in-chief can invite and remove editors and journalists. Only administrators can change existing roles. Administrator accounts are protected.</p>
               {entries.length?<div className="ogas-manage__list">
                 {entries.map(staff=><div className="ogas-manage__row" style={{padding:'13px 0',borderBottom:'1px solid #eceee8'}} key={String(staff.id)}>
                   <div><strong>{String(staff.name||'Unnamed staff')}</strong><div className="ogas-manage__meta">{String(staff.email||'')}</div></div>
                   <select aria-label={'Role for '+staff.name} value={String(staff.role||'journalist')}
-                    disabled={busy||String(staff.id)===staffId}
+                    disabled={busy||role!=='administrator'||String(staff.id)===staffId}
                     onChange={event=>void changeStaffRole(String(staff.id),event.target.value)}>
                     {roles.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}
                   </select>
+                  <div className="ogas-manage__staff-actions">
+                    {role==='administrator'&&staff.role!=='administrator'&&<button className="ogas-manage__btn" type="button" disabled={busy} onClick={()=>void recoverStaff(staff)}>Recovery link</button>}
+                    {canRemoveStaff(staff)&&<button className="ogas-manage__btn ogas-manage__btn--danger" type="button" disabled={busy} aria-label={'Delete account for '+String(staff.name||staff.email)} onClick={()=>void removeStaff(staff)}><Trash2 size={15}/> Delete account</button>}
+                  </div>
                 </div>)}
               </div>:<p className="ogas-manage__empty">No staff records are currently visible.</p>}
             </div>
             <div className="ogas-manage__surface">
               <h3 className="ogas-manage__subheading">Add a team member</h3>
-              {!emailReady&&<p className="ogas-manage__notice">Email invitations are unavailable because SMTP is not configured. You can still provision staff securely below and share a temporary password directly.</p>}
-              <form className="ogas-manage__form" onSubmit={event=>void (emailReady?inviteStaff(event):provisionStaff(event))}>
+              {!emailReady&&<p className="ogas-manage__notice">Email delivery is not configured. Create a private setup link and send it directly to the new team member.</p>}
+              <form className="ogas-manage__form" onSubmit={event=>void inviteStaff(event)}>
                 <label>Full name<input required maxLength={100} value={invite.name} onChange={event=>setInvite(old=>({...old,name:event.target.value}))} placeholder="Staff member's name"/></label>
                 <label>Work email<input type="email" required value={invite.email} onChange={event=>setInvite(old=>({...old,email:event.target.value}))} placeholder="email@example.com"/></label>
                 <label>Assigned role<select value={invite.role} onChange={event=>setInvite(old=>({...old,role:event.target.value}))}>
-                  {roles.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select>
+                  {roles.filter(item=>role==='administrator'||['editor','journalist'].includes(item.value)).map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select>
                 </label>
-                <button className="ogas-manage__btn ogas-manage__btn--primary" type="submit" disabled={busy}>{busy?'Creating…':emailReady?'Send secure invitation':'Create staff account'}<ArrowRight size={15}/></button>
+                <button className="ogas-manage__btn ogas-manage__btn--primary" type="submit" disabled={busy}>{busy?'Creating…':emailReady?'Send secure invitation':'Create invitation link'}<ArrowRight size={15}/></button>
               </form>
               {credential&&<div className="ogas-manage__notice" role="status" style={{marginTop:18,display:'grid',gap:10}}>
-                <strong>Temporary login details — displayed once</strong>
+                <strong>Private setup link — displayed once</strong>
                 <span>Account: {credential.email}</span>
-                <code style={{overflowWrap:'anywhere',padding:'12px',background:'#f4f5f2',borderRadius:8}}>{credential.temporaryPassword}</code>
-                <button className="ogas-manage__btn" type="button" onClick={()=>void navigator.clipboard.writeText(credential.temporaryPassword)}>Copy temporary password</button>
-                <p>Share through a trusted private channel and have the staff member change it immediately in Account settings. Do not post passwords in group chats.</p>
-                <button className="ogas-manage__btn" type="button" onClick={()=>setCredential(null)}>Hide password</button>
+                <code style={{overflowWrap:'anywhere',padding:'12px',background:'#f4f5f2',borderRadius:8}}>{credential.activationUrl}</code>
+                <button className="ogas-manage__btn" type="button" onClick={()=>void navigator.clipboard.writeText(credential.activationUrl)}>Copy setup link</button>
+                <p>Share privately with the intended member only. The link expires in one hour and allows them to choose their own password.</p>
+                <button className="ogas-manage__btn" type="button" onClick={()=>setCredential(null)}>Hide setup link</button>
               </div>}
             </div>
           </>}

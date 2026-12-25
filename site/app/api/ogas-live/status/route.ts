@@ -21,8 +21,8 @@ export async function GET(req: NextRequest) {
   try {
     const cms = await getPayload({config});
     const event = await cms.findByID({
-      collection:'live-events',id,overrideAccess:true,depth:0,draft:false,
-    }).catch(()=>null);
+      collection:'live-events',id,overrideAccess:true,depth:0,draft:false,disableErrors:true,
+    });
     // Payload's generic JSON record has no statically declared event fields.
     // Expose only the explicit public values, never the full CMS document.
     return respond(publicBroadcastState(event?{

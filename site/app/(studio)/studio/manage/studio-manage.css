@@ -53,3 +53,7 @@
 .ogas-manage__meta{font-size:12px;color:#70776c}
 @media(max-width:970px){.ogas-manage__grid{grid-template-columns:165px minmax(0,1fr);gap:18px}.ogas-manage__collection{grid-template-columns:1fr}.ogas-manage__list{display:flex;overflow-x:auto;max-height:160px}.ogas-manage__item{min-width:180px;max-width:290px}}
 @media(max-width:630px){.ogas-manage__top-inner,.ogas-manage__shell{padding-left:18px;padding-right:18px}.ogas-manage__shell{padding-top:26px}.ogas-manage__grid{grid-template-columns:1fr;gap:19px}.ogas-manage__nav{position:static;display:flex;overflow-x:auto;padding-bottom:4px;gap:4px}.ogas-manage__nav button{white-space:nowrap;padding:11px}.ogas-manage__intro{margin-bottom:23px}.ogas-manage__surface,.ogas-manage__editor{padding:17px}.ogas-manage__heading{flex-direction:column}}
+
+.ogas-manage__staff-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ogas-manage__btn--danger{color:#a72824;border-color:#e9bdbb}
+.ogas-manage__btn--danger:hover:not(:disabled){background:#fff3f2;border-color:#b32c26}
