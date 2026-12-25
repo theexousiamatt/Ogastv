@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { canDeleteStaffAccount } from '@/cms/access';
 import {
   ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clapperboard, Home,
-  MapPin, Plus, Radio, RefreshCw, ShieldCheck, UserRound, UsersRound,
+  MapPin, Plus, Radio, RefreshCw, ShieldCheck, Trash2, UserRound, UsersRound,
 } from 'lucide-react';
 
 type Tab='homepage'|'team'|'programmes'|'episodes'|'live-events'|'community';
@@ -340,6 +341,22 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
     }catch(e){setError(e instanceof Error?e.message:'Could not create recovery link.');}
     finally{setBusy(false);}
   };
+  const canRemoveStaff=(staff:Doc)=>canDeleteStaffAccount({id:staffId,collection:'staff-users',role},staff);
+  const removeStaff=async(staff:Doc)=>{
+    if(busy||!canRemoveStaff(staff))return;
+    const name=String(staff.name||staff.email||'this member');
+    if(!window.confirm('Permanently delete '+name+'? This removes their sign-in access and pending invitations. Published content remains, but staff attribution and presenter links may need to be reassigned. This cannot be undone.'))return;
+    setBusy(true);setError('');setSuccess('');setCredential(null);
+    try{
+      await request('/api/staff-users/'+encodeURIComponent(String(staff.id)),{
+        method:'DELETE',referrerPolicy:'origin',
+      });
+      await loadTab('team');
+      await loadOptions();
+      setSuccess(name+' has been removed from the newsroom.');
+    }catch(e){setError(e instanceof Error?e.message:'Could not delete staff account.');}
+    finally{setBusy(false);}
+  };
   const changeStaffRole=async(id:string,newRole:string)=>{
     if(role!=='administrator'||id===staffId||busy)return;
     setBusy(true);setError('');setSuccess('');
@@ -427,7 +444,7 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
           {active==='team'&&<>
             <div className="ogas-manage__surface">
               <h3 className="ogas-manage__subheading">Staff and permissions</h3>
-              <p className="ogas-manage__aside">Invite newsroom staff. Editors-in-chief can add editors and journalists; only administrators can change existing roles.</p>
+              <p className="ogas-manage__aside">Editors-in-chief can invite and remove editors and journalists. Only administrators can change existing roles. Administrator accounts are protected.</p>
               {entries.length?<div className="ogas-manage__list">
                 {entries.map(staff=><div className="ogas-manage__row" style={{padding:'13px 0',borderBottom:'1px solid #eceee8'}} key={String(staff.id)}>
                   <div><strong>{String(staff.name||'Unnamed staff')}</strong><div className="ogas-manage__meta">{String(staff.email||'')}</div></div>
@@ -436,7 +453,10 @@ export default function StudioManage({role,staffId,emailReady,initialTab}:Props)
                     onChange={event=>void changeStaffRole(String(staff.id),event.target.value)}>
                     {roles.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}
                   </select>
-                  {role==='administrator'&&staff.role!=='administrator'&&<button className="ogas-manage__btn" type="button" disabled={busy} onClick={()=>void recoverStaff(staff)}>Recovery link</button>}
+                  <div className="ogas-manage__staff-actions">
+                    {role==='administrator'&&staff.role!=='administrator'&&<button className="ogas-manage__btn" type="button" disabled={busy} onClick={()=>void recoverStaff(staff)}>Recovery link</button>}
+                    {canRemoveStaff(staff)&&<button className="ogas-manage__btn ogas-manage__btn--danger" type="button" disabled={busy} aria-label={'Delete account for '+String(staff.name||staff.email)} onClick={()=>void removeStaff(staff)}><Trash2 size={15}/> Delete account</button>}
+                  </div>
                 </div>)}
               </div>:<p className="ogas-manage__empty">No staff records are currently visible.</p>}
             </div>

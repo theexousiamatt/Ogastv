@@ -28,3 +28,22 @@ export const canReview = (user: unknown): boolean =>
 export const canManageEditorialTeam = (user: unknown): boolean => hasRole(user, 'administrator', 'editor_in_chief');
 export const canAssignStaffRole = (user: unknown, role: unknown): boolean => staffRoles.includes(role as StaffRole) && (hasRole(user, 'administrator') || (hasRole(user, 'editor_in_chief') && ['editor', 'journalist'].includes(String(role))));
 export const canPublishArticles = (user: unknown): boolean => canReview(user);
+
+/** Account removal is limited to staff each manager is authorized to manage.
+ * Administrator accounts and the acting account cannot be deleted. */
+export function deletableStaffRoles(user: unknown): StaffRole[] {
+  if (hasRole(user, 'administrator')) return staffRoles.filter(role => role !== 'administrator');
+  if (hasRole(user, 'editor_in_chief')) return ['editor', 'journalist'];
+  return [];
+}
+export function staffDeletionScope(user: unknown) {
+  const actor = getStaff(user);
+  const roles = deletableStaffRoles(user);
+  if (!actor || !roles.length) return false as const;
+  return { and: [{ id: { not_equals: actor.id } }, { role: { in: roles } }] };
+}
+export function canDeleteStaffAccount(user: unknown, target: {id: string | number; role?: unknown}): boolean {
+  const actor = getStaff(user);
+  return Boolean(actor && String(actor.id) !== String(target.id)
+    && deletableStaffRoles(user).includes(target.role as StaffRole));
+}

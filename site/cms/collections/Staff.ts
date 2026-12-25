@@ -1,5 +1,5 @@
 import type { CollectionConfig, Where } from 'payload';
-import { getStaff, hasRole, isStaff, staffRoles, canManageEditorialTeam, canAssignStaffRole } from '../access';
+import { getStaff, hasRole, isStaff, staffRoles, canManageEditorialTeam, canAssignStaffRole, staffDeletionScope } from '../access';
 import { FIRST_ADMIN_EMAIL } from '../first-admin-invite';
 import { studioOrigin } from '../../lib/studio-origin';
 
@@ -50,7 +50,7 @@ export const Staff: CollectionConfig = {
       const actor = getStaff(req.user);
       return actor ? { id: { equals: actor.id } } : false;
     },
-    delete: ({ req }) => hasRole(req.user, 'administrator'),
+    delete: ({ req }) => staffDeletionScope(req.user) as Where | false,
   },
   fields: [
     { name: 'name', type: 'text', required: true },
