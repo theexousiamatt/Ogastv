@@ -30,7 +30,27 @@ type Ad = {
   id: string | number; name?: string; destinationUrl?: string; status?: string;
   startsAt?: string; endsAt?: string; placement?: string; banner?: Media | number | string | null;
 };
+type StoryPhoto = {media:Media; caption:string};
+function splitPhotos(body:any):{body:any; photos:StoryPhoto[]} {
+  const photos:StoryPhoto[]=[];
+  if(!Array.isArray(body?.root?.children))return {body,photos};
+  const children=body.root.children.filter((node:any)=>{
+    if(node.type!=='upload'||node.relationTo!=='media'||node.fields?.ogasPhoto!==true||!normalizeId(node.value))return true;
+    photos.push({media:typeof node.value==='object'?node.value:{id:node.value},caption:String(node.fields.caption||'')});
+    return false;
+  });
+  return {body:{...body,root:{...body.root,children}},photos};
+}
+function attachPhotos(body:any, photos:StoryPhoto[]){
+  if(!photos.length)return body;
+  const uploads=photos.map(({media,caption})=>({
+    type:'upload',version:3,format:'',relationTo:'media',value:media.id,
+    fields:{ogasPhoto:true,caption:caption.trim()}
+  }));
+  return {...body,root:{...body.root,children:[...body.root.children,...uploads]}};
+}
 type Editor = {
+  photos:StoryPhoto[]; imported:boolean;
   id: string; title: string; summary: string; bodyText: string; body: Record<string,any>|null;
   primaryCategory: string; featuredImage: string; slug: string;
   published: boolean; lockedBody: boolean; touchedBody: boolean;
@@ -40,6 +60,7 @@ type Editor = {
   sourceLinks:{label:string;url:string}[];
 };
 const emptyEditor = (): Editor => ({
+  photos:[], imported:false,
   id: '', title: '', summary: '', bodyText: '', body:null, primaryCategory: '',
   featuredImage: '', slug: '', published: false, lockedBody: false, touchedBody: false,
   subtitle:'',publicByline:'',editorialType:'news',secondaryCategories:[],locations:[],tags:[],
@@ -269,12 +290,13 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
       const pending=featuredImageSaveRef.current;
       if(pending?.articleId===String(id))await pending.promise;
       const article=await jsonFetch('/api/articles/'+encodeURIComponent(String(id))+'?draft=true&depth=1');
+      const {body,photos}=splitPhotos(article.body);
       setEditor({
-        id:String(article.id),title:article.title||'',summary:article.summary||'',
-        bodyText:lexicalText(article.body),body:article.body||null,primaryCategory:normalizeId(article.primaryCategory),
+        photos,imported:Boolean(article.legacyHtml),id:String(article.id),title:article.title||'',summary:article.summary||'',
+        bodyText:lexicalText(article.body),body:body||null,primaryCategory:normalizeId(article.primaryCategory),
         featuredImage:normalizeId(article.featuredImage),slug:article.slug||'',
         published:article._status==='published',
-        lockedBody:!canEditRichBody(article.body),touchedBody:false,
+        lockedBody:!canEditRichBody(body),touchedBody:false,
         subtitle:article.subtitle||'',publicByline:article.publicByline||'',editorialType:article.editorialType||'news',
         secondaryCategories:(article.secondaryCategories||[]).map(normalizeId),
         locations:(article.locations||[]).map(normalizeId),tags:(article.tags||[]).map(normalizeId),
@@ -323,9 +345,9 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
     };
     if (!editor.id) {
       data.author=makeId(staffId);
-      data.body=editor.body || toLexical(editor.bodyText.trim());
+      data.body=attachPhotos(editor.body || toLexical(editor.bodyText.trim()),editor.photos);
     } else if (!editor.lockedBody && editor.touchedBody) {
-      data.body=editor.body || toLexical(editor.bodyText.trim());
+      data.body=attachPhotos(editor.body || toLexical(editor.bodyText.trim()),editor.photos);
     }
     try {
       const endpoint='/api/articles'+(editor.id?'/'+encodeURIComponent(editor.id):'')+
@@ -346,6 +368,34 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
     finally {setBusy(false);}
   };
 
+  const [photoStatus,setPhotoStatus]=useState('');
+  function updatePhotos(photos:StoryPhoto[]){
+    setEditor(current=>({...current,photos,touchedBody:true}));
+    setAutoSaveState('idle');
+  }
+  async function uploadPhotos(files:File[]){
+    if(busy||!files.length||!canUpload||editor.lockedBody)return;
+    const session=editor.id;
+    const failed:string[]=[];
+    setBusy(true);setError('');setMessage('');
+    try{
+      for(const [index,file] of files.entries()){
+        if(editorRef.current.id!==session)break;
+        const label='Photo '+(index+1)+' of '+files.length;
+        try{
+          if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))
+            throw new Error('Use JPG, PNG, WebP or AVIF up to 12 MB.');
+          setPhotoStatus(label+' · Optimizing…');
+          const prepared=await prepareEditorialImage(file);
+          const item=await uploadEditorialImage(prepared,'',percent=>setPhotoStatus(label+' · '+percent+'%')) as Media;
+          setMedia(current=>[item,...current.filter(m=>String(m.id)!==String(item.id))]);
+          setEditor(current=>current.id!==session?current:{...current,photos:[...current.photos,{media:item,caption:''}],touchedBody:true});
+          setAutoSaveState('idle');
+        }catch(error){failed.push(file.name+' — '+(error instanceof Error?error.message:'Upload failed'));}
+      }
+      if(failed.length)setError(failed.join(' · '));
+    }finally{setPhotoStatus('');setBusy(false);}
+  }
   const changeFeaturedImage=(imageId:string)=>{
     const current=editorRef.current;
     if(current.id&&current.published&&!canPublish){
@@ -637,6 +687,32 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
                     return {...current,body,bodyText:text,touchedBody:true};
                   })}
                 />}
+              {!editor.lockedBody&&!editor.imported&&canUpload&&<fieldset disabled={busy||(editor.published&&!canPublish)} style={{border:0,minWidth:0,padding:0,margin:'24px 0'}}>
+                <legend><strong>Story photos</strong></legend>
+                <p className="ogas-helper">Photos appear below the story in this order. Save the article to keep your changes.</p>
+                {editor.photos.map(({media,caption},index)=>{
+                  const move=(step:number)=>{
+                    const list=editor.photos.slice();
+                    list.splice(index,1);list.splice(index+step,0,editor.photos[index]);
+                    updatePhotos(list);
+                  };
+                  return <div key={String(media.id)} style={{marginBlock:16}}>
+                    <div className="ogas-chosen-cover" style={{maxWidth:280}}><ArticleImage url={mediaUrl(media)} alt={media.alt||'Photo '+(index+1)} missingText="Preview unavailable"/></div>
+                    <input className="ogas-field" aria-label={'Caption for photo '+(index+1)} placeholder="Add a caption (optional)" value={caption} maxLength={500}
+                      onChange={event=>updatePhotos(editor.photos.map((photo,i)=>i===index?{...photo,caption:event.target.value}:photo))}/>
+                    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                      <button type="button" className="ogas-button" disabled={!index} onClick={()=>move(-1)}>Move up</button>
+                      <button type="button" className="ogas-button" disabled={index===editor.photos.length-1} onClick={()=>move(1)}>Move down</button>
+                      <button type="button" className="ogas-button" onClick={()=>updatePhotos(editor.photos.filter((_,i)=>i!==index))}>Remove</button>
+                    </div>
+                  </div>;
+                })}
+                <label className="ogas-input-label">Add photos · 12 MB each
+                  <input style={{display:'block',maxWidth:'100%',marginTop:8}} type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={event=>{const files=Array.from(event.currentTarget.files||[]);event.currentTarget.value='';void uploadPhotos(files);}}/>
+                </label>
+                <div role="status">{photoStatus}</div>
+              </fieldset>}
               <div className="ogas-editor-footnote"><CheckCircle2 size={15}/> {autoSaveState==='saving'?'Saving changes…':autoSaveState==='saved'?'All changes saved':autoSaveState==='error'?'Could not save changes':'Save your draft whenever you need a break.'}</div>
             </section>
             <aside className="ogas-editor-side"><section className="ogas-editor-panel"><h3>Featured image <span>Optional</span></h3>{chosenImage? <button type="button" className="ogas-chosen-cover" onClick={()=>setPicker(true)}><ArticleImage url={mediaUrl(chosenImage)} alt={chosenImage.alt||'Featured article photo'} missingText="Photo unavailable — choose another"/><span>Change image</span></button>:<button type="button" className="ogas-cover-upload" onClick={()=>setPicker(true)}><ImagePlus size={25}/><strong>Choose or upload a photo</strong><small>JPG, PNG, WebP or AVIF</small></button>}{editor.featuredImage&&<button className="ogas-remove-cover" onClick={()=>changeFeaturedImage('')}>Remove featured image</button>}</section>

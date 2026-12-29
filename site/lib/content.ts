@@ -58,6 +58,21 @@ async function cms() {
   return getPayload({ config: module.default });
 }
 
+function storyHTML(body:SerializedEditorState){
+  const photos:string[]=[];
+  const escape=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const children=body.root.children.filter((node:any)=>{
+    if(node.type!=='upload'||node.relationTo!=='media'||node.fields?.ogasPhoto!==true)return true;
+    const image=node.value;
+    if(typeof image?.url==='string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)){
+      const caption=escape(node.fields.caption);
+      photos.push('<figure><img loading="lazy" src="'+escape(image.url)+'" alt="'+escape(image.alt||node.fields.caption)+'">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>');
+    }
+    return false;
+  });
+  return convertLexicalToHTML({data:{...body,root:{...body.root,children}}})+photos.join('');
+}
+
 function mapArticle(doc: CmsArticle, includeBody = false): Article {
   const category = doc.primaryCategory && typeof doc.primaryCategory === 'object' ? doc.primaryCategory : null;
   const image = doc.featuredImage && typeof doc.featuredImage === 'object' ? doc.featuredImage : null;
@@ -83,7 +98,7 @@ function mapArticle(doc: CmsArticle, includeBody = false): Article {
     title: doc.title,
     excerpt: doc.summary || '',
     // Archive and homepage cards never need rich text HTML conversion.
-    html: includeBody ? (importedBody ?? (doc.body ? convertLexicalToHTML({ data: doc.body }) : '')) : '',
+    html: includeBody ? (importedBody ?? (doc.body ? storyHTML(doc.body) : '')) : '',
     date: doc.firstPublishedAt || doc.publishedAt || doc.createdAt || new Date(0).toISOString(),
     originalUrl: doc.originalWordpressUrl || '',
     category: category?.slug && category?.name ? { slug: category.slug, name: category.name } : null,
