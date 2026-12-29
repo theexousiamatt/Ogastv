@@ -124,8 +124,58 @@ type Props={
   value:BodyState|null;
   onChange:(body:BodyState,text:string)=>void;
   disabled?:boolean;
-  onPhotos?:(files:File[])=>Promise<Photo[]>;
+  onPhotos?:(files:File[],report:(message:string,percent?:number)=>void)=>Promise<Photo[]>;
 };
+
+// Keep transient upload UI out of article JSON and undo history.
+function uploadPreview(editor:LexicalEditor,saved?:RangeSelection){
+  const root=editor.getRootElement();
+  if(!root)return;
+  const preview=root.cloneNode(true) as HTMLElement;
+  preview.contentEditable='false';
+  preview.removeAttribute('data-lexical-editor');
+  preview.removeAttribute('role');
+  preview.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+  preview.querySelectorAll('button,input').forEach(el=>el.setAttribute('disabled',''));
+  const box=document.createElement('span');
+  box.className='ogas-inline-progress';
+  box.setAttribute('role','status');
+  const label=document.createElement('span');
+  const bar=document.createElement('progress');
+  bar.max=100;
+  bar.setAttribute('aria-label','Uploading photos');
+  box.append(label,bar);
+  const anchor=saved&&editor.getElementByKey(saved.anchor.key);
+  if(saved&&anchor&&root.contains(anchor)&&anchor!==root){
+    const path:number[]=[];
+    for(let el:Node=anchor;el!==root;el=el.parentNode!)
+      path.unshift(Array.prototype.indexOf.call(el.parentNode!.childNodes,el));
+    let target:Node=preview;
+    for(const index of path)target=target.childNodes[index];
+    let block=target;
+    while(block.parentNode!==preview)block=block.parentNode!;
+    if(/^(P|H[1-6])$/.test(block.nodeName)){
+      const text=document.createTreeWalker(target,NodeFilter.SHOW_TEXT).nextNode();
+      const at=saved.anchor.type==='text'&&text?text:target;
+      const range=document.createRange();
+      range.setStart(at,Math.min(saved.anchor.offset,at.nodeType===3?at.textContent?.length||0:at.childNodes.length));
+      range.collapse(true);
+      range.insertNode(box);
+    }else preview.insertBefore(box,block.nextSibling);
+  }else preview.append(box);
+  const old=root.style.display;
+  root.before(preview);
+  root.style.display='none';
+  const frame=requestAnimationFrame(()=>box.scrollIntoView({block:'nearest'}));
+  return {
+    report(message:string,percent?:number){
+      label.textContent=message;
+      if(percent===undefined)bar.removeAttribute('value');
+      else bar.value=percent;
+    },
+    close(){cancelAnimationFrame(frame);preview.remove();root.style.display=old;}
+  };
+}
 
 function Toolbar({onPhotos}:{onPhotos:Props['onPhotos']}){
   const [editor]=useLexicalComposerContext();
@@ -143,7 +193,11 @@ function Toolbar({onPhotos}:{onPhotos:Props['onPhotos']}){
       const files=Array.from(picker.files||[]);
       picker.value='';
       if(!files.length)return;
-      const photos=await onPhotos(files);
+      const progress=uploadPreview(editor,saved);
+      if(!progress)return;
+      let photos:Photo[];
+      try{photos=await onPhotos(files,progress.report);}
+      finally{progress.close();}
       if(!photos.length||!editor.getRootElement())return;
       editor.update(()=>{
         const nodes=photos.map(p=>new StoryImage(p));
@@ -263,7 +317,11 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
     },
   };
   return <div className="ogas-rich-editor">
-    <style>{`.ogas-rich-editor .photo-layout{display:none}
+    <style>{`
+.ogas-rich-editor .ogas-inline-progress{display:flex;flex-direction:column;gap:10px;box-sizing:border-box;width:100%;margin:16px 0;padding:16px;background:#f7f7f7;border:1px solid #e4e4e4;border-radius:10px;color:#222;font:500 14px/1.4 system-ui;text-align:left;letter-spacing:normal}
+.ogas-inline-progress progress{display:block;width:100%;height:9px;accent-color:#b9372f}
+.ogas-rich-editable:has(.ogas-inline-progress) .ogas-rich-placeholder{display:none}
+.ogas-rich-editor .photo-layout{display:none}
 @media(min-width:951px){
 .ogas-rich-editor .photo-layout{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
 .ogas-rich-editor .photo-layout button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;min-height:36px;background:white;border:1px solid #ddd;border-radius:6px;font:500 13px system-ui;color:#242424;cursor:pointer}

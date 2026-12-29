@@ -354,8 +354,7 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
     finally {setBusy(false);}
   };
 
-  const [photoStatus,setPhotoStatus]=useState('');
-  async function uploadPhotos(files:File[]){
+  async function uploadPhotos(files:File[],report:(message:string,percent?:number)=>void){
     if(busy||!files.length||!canUpload||editor.lockedBody)return [];
     const uploaded:Media[]=[];
     const session=editor.id;
@@ -368,9 +367,12 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
         try{
           if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))
             throw new Error('Use JPG, PNG, WebP or AVIF up to 12 MB.');
-          setPhotoStatus(label+' · Optimizing…');
+          report(label+' · Preparing…');
           const prepared=await prepareEditorialImage(file);
-          const item=await uploadEditorialImage(prepared,'',percent=>setPhotoStatus(label+' · '+percent+'%')) as Media;
+          report(label+' · Uploading 0%',0);
+          const item=await uploadEditorialImage(prepared,'',percent=>{
+            report(label+(percent>=99?' · Processing…':' · Uploading '+percent+'%'),percent);
+          }) as Media;
           setMedia(current=>[item,...current.filter(m=>String(m.id)!==String(item.id))]);
           uploaded.push(item);
           setAutoSaveState('idle');
@@ -378,7 +380,7 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
       }
       if(failed.length)setError(failed.join(' · '));
       return editorRef.current.id===session?uploaded:[];
-    }finally{setPhotoStatus('');setBusy(false);}
+    }finally{setBusy(false);}
   }
   const changeFeaturedImage=(imageId:string)=>{
     const current=editorRef.current;
@@ -672,7 +674,6 @@ export function StudioApp({staffId,name,role}: {staffId:string;name:string;role:
                     return {...current,body,bodyText:text,touchedBody:true};
                   })}
                 />}
-              {photoStatus&&<div role="status">{photoStatus}</div>}
               <div className="ogas-editor-footnote"><CheckCircle2 size={15}/> {autoSaveState==='saving'?'Saving changes…':autoSaveState==='saved'?'All changes saved':autoSaveState==='error'?'Could not save changes':'Save your draft whenever you need a break.'}</div>
             </section>
             <aside className="ogas-editor-side"><section className="ogas-editor-panel"><h3>Featured image <span>Optional</span></h3>{chosenImage? <button type="button" className="ogas-chosen-cover" onClick={()=>setPicker(true)}><ArticleImage url={mediaUrl(chosenImage)} alt={chosenImage.alt||'Featured article photo'} missingText="Photo unavailable — choose another"/><span>Change image</span></button>:<button type="button" className="ogas-cover-upload" onClick={()=>setPicker(true)}><ImagePlus size={25}/><strong>Choose or upload a photo</strong><small>JPG, PNG, WebP or AVIF</small></button>}{editor.featuredImage&&<button className="ogas-remove-cover" onClick={()=>changeFeaturedImage('')}>Remove featured image</button>}</section>
