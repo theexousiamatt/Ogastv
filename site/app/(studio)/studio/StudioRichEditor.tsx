@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import React, { useEffect } from 'react';
 import {
   $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND,
@@ -18,7 +19,7 @@ import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode } from '@p
 import { ListNode, ListItemNode, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@payloadcms/richtext-lexical/lexical/list';
 import { LinkNode, AutoLinkNode, TOGGLE_LINK_COMMAND } from '@payloadcms/richtext-lexical/lexical/link';
 import { $setBlocksType } from '@payloadcms/richtext-lexical/lexical/selection';
-import { AlignLeft, AlignRight, AlignCenter, Maximize2, Columns2, ImagePlus, Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
+import { Ellipsis, Pencil, ArrowUp, ArrowDown, Trash2, AlignLeft, AlignRight, AlignCenter, Maximize2, Columns2, ImagePlus, Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
 import { UNDO_COMMAND, REDO_COMMAND } from '@payloadcms/richtext-lexical/lexical';
 
 type Photo={id:string|number;url?:string;thumbnailURL?:string;alt?:string};
@@ -46,7 +47,6 @@ class StoryImage extends DecoratorNode<React.ReactElement>{
     if(this.getLatest().__side){this.unpair();return;}
     const next=this.getNextSibling();
     if(!(next instanceof StoryImage)||next.__side){
-      window.alert('Place a second unpaired photo directly below this one, then choose Split view.');
       return;
     }
     this.getWritable().__side='first';
@@ -69,36 +69,122 @@ class StoryImage extends DecoratorNode<React.ReactElement>{
   createDOM(){const el=document.createElement('figure');el.className=this.layoutClass();return el;}
   updateDOM(prev:StoryImage,el:HTMLElement){if(prev.layoutClass()!==this.layoutClass())el.className=this.layoutClass();return false;}
   decorate(editor:LexicalEditor){
-    const photo=this.__photo;
-    const move=(up:boolean)=>editor.update(()=>{
-      const other=up?this.getPreviousSibling():this.getNextSibling();
-      this.unpair();
-      if(other instanceof StoryImage)other.unpair();
-      if(other)up?other.insertBefore(this):other.insertAfter(this);
-    });
-    return <div contentEditable={false} style={{fontSize:14,lineHeight:1.5}}>
-      {photo.url||photo.thumbnailURL?<img src={photo.url||photo.thumbnailURL} alt={photo.alt||this.__caption}
-        style={{width:'100%',maxHeight:480,objectFit:'contain',display:'block'}}/>:<span>Image preview unavailable</span>}
-      <div className="photo-layout" role="group" aria-label="Desktop photo layout">
-        {([['left',AlignLeft],['center',AlignCenter],['right',AlignRight],['full',Maximize2]] as const).map(([align,Icon])=>{
-          const label=align==='full'?'Full width':'Align '+align;
-          return <button type="button" key={align} title={label} aria-label={label}
-            aria-pressed={!this.__side&&this.__align===align}
-            onClick={()=>editor.update(()=>{this.unpair();this.getWritable().__align=align;})}><Icon size={17}/></button>;
-        })}
-        <button type="button" aria-pressed={!!this.__side} title={this.__side?'Separate photos':'Pair with the next photo'}
-          onClick={()=>editor.update(()=>this.toggleSplit())}><Columns2 size={17}/>{this.__side?'Unpair':'Split view'}</button>
-      </div>
-      <input aria-label="Photo caption" className="ogas-field" placeholder="Add a caption (optional)" maxLength={500}
-        value={this.__caption} onKeyDown={e=>e.stopPropagation()}
-        onChange={e=>{const value=e.target.value;editor.update(()=>{this.getWritable().__caption=value;});}}/>
-      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-        <button type="button" className="ogas-button" onClick={()=>move(true)}>Move up</button>
-        <button type="button" className="ogas-button" onClick={()=>move(false)}>Move down</button>
-        <button type="button" className="ogas-button" onClick={()=>editor.update(()=>{this.unpair();this.remove();})}>Remove</button>
-      </div>
-    </div>;
+    return <PhotoFrame node={this} editor={editor}/>;
   }
+}
+
+const PhotoUpload=React.createContext<Props['onPhotos']>(undefined);
+function PhotoFrame({node,editor}:{node:StoryImage;editor:LexicalEditor}){
+  const upload=React.useContext(PhotoUpload);
+  const [enabled,setEnabled]=React.useState(editor.isEditable());
+  useEffect(()=>editor.registerEditableListener(setEnabled),[editor]);
+  const [open,setOpen]=React.useState(false);
+  const [editing,setEditing]=React.useState(false);
+  const [status,setStatus]=React.useState<{text:string;percent?:number}|null>(null);
+  const trigger=React.useRef<HTMLButtonElement>(null);
+  const menu=React.useRef<HTMLDivElement>(null);
+  const dialog=React.useRef<HTMLDialogElement>(null);
+  const file=React.useRef<HTMLInputElement>(null);
+  const title=React.useId();
+  const photo=node.__photo;
+  useEffect(()=>{
+    if(!open)return;
+    const panel=menu.current!;
+    const position=()=>{
+      const rect=trigger.current!.getBoundingClientRect();
+      panel.style.left=Math.max(8,Math.min(rect.right-panel.offsetWidth,innerWidth-panel.offsetWidth-8))+'px';
+      panel.style.top=Math.max(8,Math.min(rect.bottom+6,innerHeight-panel.offsetHeight-8))+'px';
+    };
+    const outside=(e:Event)=>{
+      if(!panel.contains(e.target as Node)&&!trigger.current?.contains(e.target as Node))setOpen(false);
+    };
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);trigger.current?.focus();}};
+    position();
+    panel.focus({preventScroll:true});
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('focusin',outside);
+    document.addEventListener('keydown',escape);
+    window.addEventListener('resize',position);
+    window.addEventListener('scroll',position,true);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('focusin',outside);
+      document.removeEventListener('keydown',escape);
+      window.removeEventListener('resize',position);
+      window.removeEventListener('scroll',position,true);
+    };
+  },[open]);
+  const move=(up:boolean)=>editor.update(()=>{
+    const other=up?node.getPreviousSibling():node.getNextSibling();
+    if(!other)return;
+    node.unpair();
+    if(other instanceof StoryImage)other.unpair();
+    if(up)other.insertBefore(node);else other.insertAfter(node);
+  });
+  const split=()=>{
+    const ready=editor.getEditorState().read(()=>{
+      const next=node.getNextSibling();
+      return !!node.getLatest().__side||(next instanceof StoryImage&&!next.__side);
+    });
+    if(ready)editor.update(()=>node.toggleSplit());
+    else dialog.current?.showModal();
+  };
+  async function addSecond(image:File){
+    if(!upload||!editor.isEditable())return;
+    setStatus({text:'Preparing photo…'});
+    try{
+      const [second]=await upload([image],(text,percent)=>setStatus({text,percent}));
+      if(!second||!editor.getRootElement())return;
+      editor.update(()=>{
+        if(!node.isAttached())return;
+        const first=node.getLatest();
+        first.insertAfter(new StoryImage(second));
+        first.toggleSplit();
+      },{discrete:true,tag:'history-push'});
+    }finally{setStatus(null);}
+  }
+  return <div contentEditable={false} className="ogas-photo-wrap">
+    <div className="ogas-photo-frame">
+      {photo.url||photo.thumbnailURL?<img src={photo.url||photo.thumbnailURL} alt={photo.alt||node.__caption}
+        style={{width:'100%',maxHeight:480,objectFit:'contain',display:'block'}}/>:<span>Image preview unavailable</span>}
+      <button type="button" className="ogas-photo-more" aria-label="Photo options" aria-expanded={open} ref={trigger}
+        disabled={!enabled} onClick={()=>setOpen(!open)}><Ellipsis size={21}/></button>
+    </div>
+    {status&&<div role="status" className="ogas-inline-progress">{status.text}<progress max={100} value={status.percent}/></div>}
+    {editing?<input autoFocus aria-label="Photo caption" className="ogas-field" placeholder="Add a caption" maxLength={500}
+      value={node.__caption} onBlur={()=>setEditing(false)}
+      onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();setEditing(false);trigger.current?.focus();}}}
+      onChange={e=>{const value=e.target.value;editor.update(()=>{node.getWritable().__caption=value;});}}/>
+      :node.__caption&&<div className="ogas-photo-caption">{node.__caption}</div>}
+    {open&&createPortal(<div ref={menu} className="ogas-photo-menu" role="group" aria-label="Photo options" tabIndex={-1}
+      onClick={e=>{if((e.target as Element).closest('button'))setOpen(false);}}>
+      <div className="ogas-photo-desktop">
+        <div className="ogas-photo-align">
+          {([['left',AlignLeft],['center',AlignCenter],['right',AlignRight],['full',Maximize2]] as const).map(([align,Icon])=>{
+            const label=align==='full'?'Full width':'Align '+align;
+            return <button type="button" key={align} title={label} aria-label={label} aria-pressed={!node.__side&&node.__align===align}
+              onClick={()=>editor.update(()=>{node.unpair();node.getWritable().__align=align;})}><Icon size={17}/></button>;
+          })}
+        </div>
+        <button type="button" onClick={split}><Columns2 size={16}/>{node.__side?'Unpair photos':'Split view'}</button>
+      </div>
+      <button type="button" onClick={()=>setEditing(true)}><Pencil size={16}/>{node.__caption?'Edit caption':'Add caption'}</button>
+      <button type="button" onClick={()=>move(true)}><ArrowUp size={16}/>Move up</button>
+      <button type="button" onClick={()=>move(false)}><ArrowDown size={16}/>Move down</button>
+      <button type="button" className="photo-remove" onClick={()=>editor.update(()=>{node.unpair();node.remove();})}><Trash2 size={16}/>Remove photo</button>
+    </div>,document.body)}
+    <dialog ref={dialog} aria-labelledby={title} className="ogas-split-dialog" onKeyDown={e=>e.stopPropagation()}>
+      <Columns2 size={24}/>
+      <h3 id={title}>Add a second photo</h3>
+      <p>Upload a photo to place beside this one on desktop. On mobile, it will appear underneath.</p>
+      <div>
+        <button type="button" onClick={()=>dialog.current?.close()}>Cancel</button>
+        <button type="button" disabled={!upload} onClick={()=>{dialog.current?.close();file.current?.click();}}>Upload second photo</button>
+      </div>
+    </dialog>
+    <input hidden style={{display:'none'}} ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/avif"
+      onChange={e=>{const image=e.currentTarget.files?.[0];e.currentTarget.value='';if(image)void addSecond(image);}}/>
+  </div>;
 }
 
 type BodyState = {root: {type?: string;children?: unknown[]}} & Record<string, unknown>;
@@ -321,12 +407,27 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
 .ogas-rich-editor .ogas-inline-progress{display:flex;flex-direction:column;gap:10px;box-sizing:border-box;width:100%;margin:16px 0;padding:16px;background:#f7f7f7;border:1px solid #e4e4e4;border-radius:10px;color:#222;font:500 14px/1.4 system-ui;text-align:left;letter-spacing:normal}
 .ogas-inline-progress progress{display:block;width:100%;height:9px;accent-color:#b9372f}
 .ogas-rich-editable:has(.ogas-inline-progress) .ogas-rich-placeholder{display:none}
-.ogas-rich-editor .photo-layout{display:none}
-@media(min-width:951px){
-.ogas-rich-editor .photo-layout{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
-.ogas-rich-editor .photo-layout button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;min-height:36px;background:white;border:1px solid #ddd;border-radius:6px;font:500 13px system-ui;color:#242424;cursor:pointer}
-.ogas-rich-editor .photo-layout button[aria-pressed=true]{background:#242424;color:white;border-color:#242424}
-}
+.ogas-photo-wrap{font:14px/1.45 system-ui;min-width:0}
+.ogas-photo-frame{position:relative;min-height:60px;background:#f5f5f5;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #0001}
+.ogas-photo-frame .ogas-photo-more{position:absolute;top:10px;right:10px;width:40px;height:40px;display:grid;place-items:center;padding:0;background:#fff;color:#171717;box-shadow:0 2px 9px #0002;border:1px solid #0001;border-radius:50%;cursor:pointer}
+.ogas-photo-caption{color:#535353;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+.ogas-photo-menu,.ogas-split-dialog{box-sizing:border-box;background:white;color:#191919;font:14px/1.4 system-ui;border:1px solid #0001;box-shadow:0 10px 36px #0002;border-radius:14px;text-align:left}
+.ogas-photo-menu{position:fixed;z-index:2147483640;width:min(218px,95vw);max-height:calc(100dvh - 16px);overflow:auto;padding:6px;outline:none}
+.ogas-photo-menu button,.ogas-split-dialog button{font:500 14px/1.4 system-ui;cursor:pointer;border:0;border-radius:8px;display:flex;align-items:center;gap:10px;padding:10px 12px;background:white;color:#222}
+.ogas-photo-menu button{width:100%;min-height:42px}
+.ogas-photo-menu button:hover,.ogas-split-dialog button:hover{background:#f3f3f3}
+.ogas-photo-menu button[aria-pressed=true]{background:#202020;color:white}
+.ogas-photo-align{display:flex;gap:3px;padding-bottom:6px;border-bottom:1px solid #eee;margin-bottom:4px}
+.ogas-photo-align button{justify-content:center}
+.ogas-photo-menu .photo-remove{color:#b32b20}
+dialog.ogas-split-dialog{position:fixed;inset:0;margin:auto;padding:24px;width:min(410px,calc(100vw - 32px))}
+.ogas-split-dialog:not([open]){display:none}
+.ogas-split-dialog::backdrop{background:#10101080}
+.ogas-split-dialog h3{font:650 21px/1.3 system-ui;margin:12px 0 6px}
+.ogas-split-dialog p{font:14px/1.55 system-ui;color:#555;margin:0 0 22px}
+.ogas-split-dialog>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.ogas-split-dialog button:last-child{background:#b32b20;color:white}
+@media(max-width:950px){.ogas-photo-desktop{display:none}}
 @media(min-width:951px){
 .ogas-rich-content figure.story-photo{box-sizing:border-box;display:block;width:100%;margin:20px 0}
 .ogas-rich-content figure.photo-left,.ogas-rich-content figure.photo-right,.ogas-rich-content figure.photo-center{width:72%}
@@ -338,6 +439,7 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
 }
 @media(max-width:950px){.ogas-rich-content figure.story-photo{width:100%;display:block;margin:20px 0}}
 `}</style>
+    <PhotoUpload.Provider value={onPhotos}>
     <LexicalComposer initialConfig={init}>
       <Toolbar onPhotos={onPhotos}/>
       <div className="ogas-rich-editable">
@@ -353,5 +455,6 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
       <EditableState disabled={disabled}/>
       <Changes onChange={onChange}/>
     </LexicalComposer>
+    </PhotoUpload.Provider>
   </div>;
 }
