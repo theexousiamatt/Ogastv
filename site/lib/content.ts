@@ -61,8 +61,14 @@ async function cms() {
 function storyHTML(body:SerializedEditorState){
   const photos:string[]=[];
   const escape=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-  const children=body.root.children.filter((node:any)=>{
+  let start=0;
+  function flush(end:number){
+    if(end>start)photos.push(convertLexicalToHTML({data:{...body,root:{...body.root,children:body.root.children.slice(start,end)}}}));
+    start=end+1;
+  }
+  body.root.children.forEach((node:any,index:number)=>{
     if(node.type!=='upload'||node.relationTo!=='media'||node.fields?.ogasPhoto!==true)return true;
+    flush(index);
     const image=node.value;
     if(typeof image?.url==='string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)){
       const caption=escape(node.fields.caption);
@@ -70,7 +76,8 @@ function storyHTML(body:SerializedEditorState){
     }
     return false;
   });
-  return convertLexicalToHTML({data:{...body,root:{...body.root,children}}})+photos.join('');
+  flush(body.root.children.length);
+  return photos.join('');
 }
 
 function mapArticle(doc: CmsArticle, includeBody = false): Article {

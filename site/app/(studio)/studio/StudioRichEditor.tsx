@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import {
   $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND,
-  type LexicalEditor, type EditorState,
+  DecoratorNode, $getNodeByKey, $setSelection, type NodeKey, type RangeSelection, type LexicalEditor, type EditorState,
 } from '@payloadcms/richtext-lexical/lexical';
 import { LexicalComposer } from '@payloadcms/richtext-lexical/lexical/react/LexicalComposer';
 import { RichTextPlugin } from '@payloadcms/richtext-lexical/lexical/react/LexicalRichTextPlugin';
@@ -18,8 +18,48 @@ import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode } from '@p
 import { ListNode, ListItemNode, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@payloadcms/richtext-lexical/lexical/list';
 import { LinkNode, AutoLinkNode, TOGGLE_LINK_COMMAND } from '@payloadcms/richtext-lexical/lexical/link';
 import { $setBlocksType } from '@payloadcms/richtext-lexical/lexical/selection';
-import { Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
+import { ImagePlus, Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
 import { UNDO_COMMAND, REDO_COMMAND } from '@payloadcms/richtext-lexical/lexical';
+
+type Photo={id:string|number;url?:string;thumbnailURL?:string;alt?:string};
+class StoryImage extends DecoratorNode<React.ReactElement>{
+  __photo:Photo;
+  __caption:string;
+  static getType(){return 'upload';}
+  static clone(n:StoryImage){return new StoryImage(n.__photo,n.__caption,n.__key);}
+  constructor(photo:Photo={id:''},caption='',key?:NodeKey){
+    super(key);this.__photo=photo;this.__caption=caption;
+  }
+  static importJSON(n:any){
+    return new StoryImage(typeof n.value==='object'?n.value:{id:n.value},String(n.fields?.caption||''));
+  }
+  exportJSON(){
+    return {type:'upload',version:3,format:'',relationTo:'media',value:this.__photo,
+      fields:{ogasPhoto:true,caption:this.__caption}};
+  }
+  isInline(){return false;}
+  createDOM(){const el=document.createElement('figure');el.style.margin='20px 0';return el;}
+  updateDOM(){return false;}
+  decorate(editor:LexicalEditor){
+    const photo=this.__photo;
+    const move=(up:boolean)=>editor.update(()=>{
+      const other=up?this.getPreviousSibling():this.getNextSibling();
+      if(other)up?other.insertBefore(this):other.insertAfter(this);
+    });
+    return <div contentEditable={false} style={{fontSize:14,lineHeight:1.5}}>
+      {photo.url||photo.thumbnailURL?<img src={photo.url||photo.thumbnailURL} alt={photo.alt||this.__caption}
+        style={{width:'100%',maxHeight:480,objectFit:'contain',display:'block'}}/>:<span>Image preview unavailable</span>}
+      <input aria-label="Photo caption" className="ogas-field" placeholder="Add a caption (optional)" maxLength={500}
+        value={this.__caption} onKeyDown={e=>e.stopPropagation()}
+        onChange={e=>{const value=e.target.value;editor.update(()=>{this.getWritable().__caption=value;});}}/>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" className="ogas-button" onClick={()=>move(true)}>Move up</button>
+        <button type="button" className="ogas-button" onClick={()=>move(false)}>Move down</button>
+        <button type="button" className="ogas-button" onClick={()=>editor.update(()=>this.remove())}>Remove</button>
+      </div>
+    </div>;
+  }
+}
 
 type BodyState = {root: {type?: string;children?: unknown[]}} & Record<string, unknown>;
 
@@ -29,6 +69,7 @@ export function canEditRichBody(input:unknown):boolean {
   const inspect=(node:unknown):boolean=>{
     if(!node || typeof node!=='object') return false;
     const x=node as {type?:unknown;children?:unknown[];fields?:unknown;root?:unknown};
+    if(x.type==='upload')return (node as any).relationTo==='media'&&(node as any).fields?.ogasPhoto===true&&!!(node as any).value;
     if(x.root) return inspect(x.root);
     if(typeof x.type!=='string' || !knownNodes.has(x.type)) return false;
     // Payload links can carry custom fields. Preserve those documents until a
@@ -43,10 +84,60 @@ type Props={
   value:BodyState|null;
   onChange:(body:BodyState,text:string)=>void;
   disabled?:boolean;
+  onPhotos?:(files:File[])=>Promise<Photo[]>;
 };
 
-function Toolbar(){
+function Toolbar({onPhotos}:{onPhotos:Props['onPhotos']}){
   const [editor]=useLexicalComposerContext();
+  const input=React.useRef<HTMLInputElement>(null);
+  const last=React.useRef<RangeSelection|null>(null);
+  useEffect(()=>editor.registerUpdateListener(({editorState})=>editorState.read(()=>{
+    const sel=$getSelection();
+    if($isRangeSelection(sel))last.current=sel.clone();
+  })),[editor]);
+  const pick=()=>{
+    if(!onPhotos||!editor.isEditable())return;
+    const saved=last.current?.clone();
+    const picker=input.current!;
+    picker.onchange=async()=>{
+      const files=Array.from(picker.files||[]);
+      picker.value='';
+      if(!files.length)return;
+      const photos=await onPhotos(files);
+      if(!photos.length||!editor.getRootElement())return;
+      editor.update(()=>{
+        const nodes=photos.map(p=>new StoryImage(p));
+        const after=$createParagraphNode();
+        if(saved&&$getNodeByKey(saved.anchor.key)){
+          saved.focus.set(saved.anchor.key,saved.anchor.offset,saved.anchor.type);
+          $setSelection(saved);
+          const block=saved.anchor.getNode().getTopLevelElement();
+          if(block){
+            let following=block.getNextSibling();
+            if(block.getType()==='paragraph' || block.getType()==='heading'){
+              const offset=saved.anchor.offset;
+              const atStart=offset===0 && (saved.anchor.getNode()===block||saved.anchor.getNode()===block.getFirstChild());
+              if(atStart)following=block;
+              else if(offset<saved.anchor.getNode().getTextContentSize()||saved.anchor.getNode().getNextSibling()){
+                saved.insertParagraph();
+                following=block.getNextSibling();
+              }
+            }
+            if(following){
+              for(const node of nodes)following.insertBefore(node);
+              following.selectStart();
+              return;
+            }
+          }
+          $getRoot().append(...nodes,after);
+        }else{
+          $getRoot().append(...nodes,after);
+        }
+        after.selectStart();
+      },{discrete:true,tag:'history-push'});
+    };
+    picker.click();
+  };
   const button=(label:string,Icon:React.ComponentType<{size?:number}>,run:()=>void)=>(
     <button type="button" key={label} title={label} aria-label={label}
       onMouseDown={e=>e.preventDefault()} onClick={run}><Icon size={17}/></button>
@@ -81,6 +172,8 @@ function Toolbar(){
     {button('Italic',Italic,()=>editor.dispatchCommand(FORMAT_TEXT_COMMAND,'italic'))}
     {button('Underline',Underline,()=>editor.dispatchCommand(FORMAT_TEXT_COMMAND,'underline'))}
     {button('Add link',LinkIcon,link)}
+    {onPhotos&&button('Insert photos',ImagePlus,pick)}
+    <input ref={input} type="file" hidden style={{display:'none'}} multiple accept="image/jpeg,image/png,image/webp,image/avif"/>
     <span className="ogas-rich-divider"/>
     {button('Bulleted list',List,()=>editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND,undefined))}
     {button('Numbered list',ListOrdered,()=>editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND,undefined))}
@@ -107,10 +200,10 @@ function Changes({onChange}:{onChange:Props['onChange']}){
   }} ignoreSelectionChange/>;
 }
 
-export function StudioRichEditor({value,onChange,disabled=false}:Props){
+export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props){
   const init={
     namespace:'ogas-studio-rich',
-    nodes:[HeadingNode,QuoteNode,ListNode,ListItemNode,LinkNode,AutoLinkNode],
+    nodes:[StoryImage,HeadingNode,QuoteNode,ListNode,ListItemNode,LinkNode,AutoLinkNode],
     onError:(error:Error)=>{console.error('OgasTV article editor:',error);},
     editorState:value&&Array.isArray(value.root?.children)&&value.root.children.length
       ? JSON.stringify(value):undefined,
@@ -125,7 +218,7 @@ export function StudioRichEditor({value,onChange,disabled=false}:Props){
   };
   return <div className="ogas-rich-editor">
     <LexicalComposer initialConfig={init}>
-      <Toolbar/>
+      <Toolbar onPhotos={onPhotos}/>
       <div className="ogas-rich-editable">
         <RichTextPlugin
           contentEditable={<ContentEditable className="ogas-rich-content" aria-label="Article body" />}
