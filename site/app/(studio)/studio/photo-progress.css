@@ -1,0 +1,35 @@
+.ogas-inline-progress {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+  width:100%;
+  margin:14px 0;
+  padding:0;
+  color:#514e4d;
+  text-align:left;
+  font:500 13px/1.4 system-ui,sans-serif;
+  letter-spacing:normal;
+}
+.ogas-inline-progress .ogas-upload-track {
+  display:block;
+  height:3px;
+  overflow:hidden;
+  border-radius:999px;
+  background:#ece9e8;
+}
+.ogas-upload-track::after {
+  content:"";
+  display:block;
+  width:40%;
+  height:100%;
+  border-radius:inherit;
+  background:linear-gradient(90deg,#e38c83,#b32b20 50%,#e38c83);
+  animation:ogas-photo-sweep 1.45s ease-in-out infinite alternate;
+}
+@keyframes ogas-photo-sweep {
+  from {transform:translateX(0)}
+  to {transform:translateX(150%)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .ogas-upload-track::after {animation:none;width:100%}
+}

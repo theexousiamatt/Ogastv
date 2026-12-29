@@ -80,7 +80,7 @@ function PhotoFrame({node,editor}:{node:StoryImage;editor:LexicalEditor}){
   useEffect(()=>editor.registerEditableListener(setEnabled),[editor]);
   const [open,setOpen]=React.useState(false);
   const [editing,setEditing]=React.useState(false);
-  const [status,setStatus]=React.useState<{text:string;percent?:number}|null>(null);
+  const [status,setStatus]=React.useState('');
   const trigger=React.useRef<HTMLButtonElement>(null);
   const menu=React.useRef<HTMLDivElement>(null);
   const dialog=React.useRef<HTMLDialogElement>(null);
@@ -131,9 +131,9 @@ function PhotoFrame({node,editor}:{node:StoryImage;editor:LexicalEditor}){
   };
   async function addSecond(image:File){
     if(!upload||!editor.isEditable())return;
-    setStatus({text:'Preparing photo…'});
+    setStatus('Preparing photo…');
     try{
-      const [second]=await upload([image],(text,percent)=>setStatus({text,percent}));
+      const [second]=await upload([image],setStatus);
       if(!second||!editor.getRootElement())return;
       editor.update(()=>{
         if(!node.isAttached())return;
@@ -141,7 +141,7 @@ function PhotoFrame({node,editor}:{node:StoryImage;editor:LexicalEditor}){
         first.insertAfter(new StoryImage(second));
         first.toggleSplit();
       },{discrete:true,tag:'history-push'});
-    }finally{setStatus(null);}
+    }finally{setStatus('');}
   }
   return <div contentEditable={false} className="ogas-photo-wrap">
     <div className="ogas-photo-frame">
@@ -150,7 +150,7 @@ function PhotoFrame({node,editor}:{node:StoryImage;editor:LexicalEditor}){
       <button type="button" className="ogas-photo-more" aria-label="Photo options" aria-expanded={open} ref={trigger}
         disabled={!enabled} onClick={()=>setOpen(!open)}><Ellipsis size={21}/></button>
     </div>
-    {status&&<div role="status" className="ogas-inline-progress">{status.text}<progress max={100} value={status.percent}/></div>}
+    {status&&<div role="status" className="ogas-inline-progress"><span>{status}</span><span className="ogas-upload-track" aria-hidden="true"/></div>}
     {editing?<input autoFocus aria-label="Photo caption" className="ogas-field" placeholder="Add a caption" maxLength={500}
       value={node.__caption} onBlur={()=>setEditing(false)}
       onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();setEditing(false);trigger.current?.focus();}}}
@@ -210,7 +210,7 @@ type Props={
   value:BodyState|null;
   onChange:(body:BodyState,text:string)=>void;
   disabled?:boolean;
-  onPhotos?:(files:File[],report:(message:string,percent?:number)=>void)=>Promise<Photo[]>;
+  onPhotos?:(files:File[],report:(message:string)=>void)=>Promise<Photo[]>;
 };
 
 // Keep transient upload UI out of article JSON and undo history.
@@ -227,9 +227,9 @@ function uploadPreview(editor:LexicalEditor,saved?:RangeSelection){
   box.className='ogas-inline-progress';
   box.setAttribute('role','status');
   const label=document.createElement('span');
-  const bar=document.createElement('progress');
-  bar.max=100;
-  bar.setAttribute('aria-label','Uploading photos');
+  const bar=document.createElement('span');
+  bar.className='ogas-upload-track';
+  bar.setAttribute('aria-hidden','true');
   box.append(label,bar);
   const anchor=saved&&editor.getElementByKey(saved.anchor.key);
   if(saved&&anchor&&root.contains(anchor)&&anchor!==root){
@@ -254,10 +254,8 @@ function uploadPreview(editor:LexicalEditor,saved?:RangeSelection){
   root.style.display='none';
   const frame=requestAnimationFrame(()=>box.scrollIntoView({block:'nearest'}));
   return {
-    report(message:string,percent?:number){
+    report(message:string){
       label.textContent=message;
-      if(percent===undefined)bar.removeAttribute('value');
-      else bar.value=percent;
     },
     close(){cancelAnimationFrame(frame);preview.remove();root.style.display=old;}
   };
@@ -404,8 +402,6 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
   };
   return <div className="ogas-rich-editor">
     <style>{`
-.ogas-rich-editor .ogas-inline-progress{display:flex;flex-direction:column;gap:10px;box-sizing:border-box;width:100%;margin:16px 0;padding:16px;background:#f7f7f7;border:1px solid #e4e4e4;border-radius:10px;color:#222;font:500 14px/1.4 system-ui;text-align:left;letter-spacing:normal}
-.ogas-inline-progress progress{display:block;width:100%;height:9px;accent-color:#b9372f}
 .ogas-rich-editable:has(.ogas-inline-progress) .ogas-rich-placeholder{display:none}
 .ogas-photo-wrap{font:14px/1.45 system-ui;min-width:0}
 .ogas-photo-frame{position:relative;min-height:60px;background:#f5f5f5;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #0001}

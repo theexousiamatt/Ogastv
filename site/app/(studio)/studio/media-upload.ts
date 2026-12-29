@@ -42,8 +42,10 @@ export function uploadEditorialImage(
     xhr.withCredentials = true;
     xhr.timeout = 120_000;
     xhr.upload.onprogress = event => {
-      if (event.lengthComputable) onProgress(Math.min(99, Math.round(event.loaded / event.total * 100)));
+      if (event.lengthComputable) onProgress(Math.min(99, Math.floor(event.loaded / event.total * 100)));
     };
+    // Transfer completion starts the server wait. Only xhr.onload confirms success.
+    xhr.upload.onload = () => onProgress(100);
     xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection and try again.'));
     xhr.ontimeout = () => reject(new Error('Upload timed out. Try a smaller image or a more stable network.'));
     xhr.onload = () => {
