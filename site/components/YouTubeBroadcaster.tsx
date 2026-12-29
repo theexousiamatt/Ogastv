@@ -3,6 +3,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, ExternalLink, Radio, Square, Youtube } from 'lucide-react';
+import { CopyBroadcastLink } from './CopyBroadcastLink';
+import { liveBroadcastHref } from '../lib/live-broadcast-link';
 import { parseYouTubeLiveId, isYouTubeLiveVideoId } from '../lib/youtube-live';
 import { formatLagosTimestamp } from '../lib/broadcast-timeline';
 import styles from './YouTubeBroadcaster.module.css';
@@ -75,10 +77,13 @@ export function YouTubeBroadcaster({eventId,title='',videoId=null,status='schedu
       <h3>{name}</h3>
       <p>Viewers can watch this YouTube video on the OgasTV Live page. When your YouTube stream finishes, end this event here too.</p>
       <div className={styles.actions}>
-        <a href="/live" target="_blank" rel="noopener noreferrer" className={styles.secondary}>
-          <ExternalLink size={16}/> View public live page
-        </a>
-        {id&&<a href={'/broadcast-studio/'+id} className={styles.secondary}>Manage event</a>}
+        {id&&<>
+          <a href={liveBroadcastHref(id)} target="_blank" rel="noopener noreferrer" className={styles.secondary}>
+            <ExternalLink size={16} aria-hidden="true"/> View this broadcast
+          </a>
+          <CopyBroadcastLink key={id} eventId={id} className={styles.secondary}/>
+          <a href={'/broadcast-studio/'+id} className={styles.secondary}>Manage event</a>
+        </>}
         <button type="button" className={styles.end} onClick={()=>setConfirmEnd(true)} disabled={busy||confirmEnd}>
           <Square size={15}/> End OgasTV broadcast
         </button>

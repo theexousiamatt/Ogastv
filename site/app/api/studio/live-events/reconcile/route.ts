@@ -2,6 +2,7 @@ import { getPayload } from 'payload';
 import { NextRequest, NextResponse } from 'next/server';
 import config from '../../../../../payload.config';
 import { editorial, getStaff } from '../../../../../cms/access';
+import { updateReconciledBroadcast } from '../../../../../lib/reconcile-broadcasts';
 import { youtubeBroadcastHealth } from '../../../../../lib/broadcast-health';
 
 export const dynamic='force-dynamic';
@@ -30,15 +31,11 @@ export async function POST(req:NextRequest){
       const health=await youtubeBroadcastHealth(event.youtubeVideoId);
       checked++;
       if(health.status==='ended'){
-        // Refetch before updating: a broadcaster may have ended or replaced it
-        // while the external YouTube request was in flight.
-        const latest=await cms.findByID({collection:'live-events',id:event.id,overrideAccess:true,depth:0,draft:false});
-        if(latest.broadcastStatus!=='live'||latest.actualEnd)continue;
-        await cms.update({collection:'live-events',id:event.id,overrideAccess:true,draft:false,
-          data:{broadcastStatus:'ended',actualEnd:health.endedAt,
-            ...(!latest.actualStart&&health.startedAt?{actualStart:health.startedAt}:{}),
-            publisherSessionId:'',broadcasterStaffId:''}});
-        ended++;
+        if(await updateReconciledBroadcast(cms,event,{
+          broadcastStatus:'ended',actualEnd:health.endedAt,
+          ...(!event.actualStart&&health.startedAt?{actualStart:health.startedAt}:{}),
+          publisherSessionId:'',broadcasterStaffId:'',
+        }))ended++;
       }else if(health.status==='unknown')unavailable++;
     }
     return json({ok:true,checked,ended,unavailable});

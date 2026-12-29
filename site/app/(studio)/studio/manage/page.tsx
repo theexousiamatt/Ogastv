@@ -19,5 +19,5 @@ export default async function StudioManagePage({searchParams}:{searchParams:Prom
   if(!['administrator','editor_in_chief','editor','moderator','journalist','advertising_manager'].includes(role))redirect('/studio');
   const emailReady=Boolean(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS&&process.env.SMTP_FROM_ADDRESS);
   const requested=(await searchParams).tab;
-  return <StudioManage role={role} staffId={String(actor.id)} emailReady={emailReady} initialTab={role==='administrator'&&requested==='team'?'team':undefined}/>;
+  return <StudioManage role={role} staffId={String(actor.id)} emailReady={emailReady} initialTab={['administrator','editor_in_chief'].includes(role)&&requested==='team'?'team':undefined}/>;
 }

@@ -8,8 +8,7 @@ on:
       - 'site/**'
       - '.github/workflows/site-checks.yml'
   push:
-    # Hostinger deploys from this feature branch, not the repository's older main.
-    branches: [main, feat/ogastv-reference-ui-2026-11-05]
+    branches: [main, feat/ogastv-reference-ui-2026-11-05, fix/ogastv-unattended-live-reconciliation-2026-11-14]
     paths:
       - 'site/**'
       - '.github/workflows/site-checks.yml'
@@ -55,12 +54,15 @@ jobs:
         env:
           PGPASSWORD: temporary-ci-db-password
         run: psql -h localhost -U postgres -d ogastv_ci -c 'CREATE SCHEMA IF NOT EXISTS ogastv;'
-      - name: Substitute a disposable invitation digest (CI only)
+      - name: Substitute a disposable invitation (CI only)
         run: |
           # The real invitation is never present in CI or the repository.
           ci_token='ci-disposable-invite-only-never-deployed-2026-nov'
           digest=$(printf '%s' "$ci_token" | sha256sum | cut -d' ' -f1)
           sed -i -E "s/const INVITE_TOKEN_DIGEST = '[0-9a-f]{64}';/const INVITE_TOKEN_DIGEST = '$digest';/" cms/first-admin-invite.ts
+          ci_expiry=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ)
+          sed -i -E "s/const EXPIRES_AT = Date.parse\('[^']+'\);/const EXPIRES_AT = Date.parse('$ci_expiry');/" cms/first-admin-invite.ts
+          grep -Fq "const EXPIRES_AT = Date.parse('$ci_expiry');" cms/first-admin-invite.ts
           grep -Fq "const INVITE_TOKEN_DIGEST = '$digest';" cms/first-admin-invite.ts
       - name: Test broadcast quality diagnostics
         run: node --experimental-strip-types --test scripts/broadcast-quality.test.mjs
@@ -141,8 +143,11 @@ jobs:
           PORT: '3000'
           HOSTNAME: '127.0.0.1'
           CMS_CONTENT_SOURCE: payload
+          YOUTUBE_API_KEY: ci-mock-only
+          CLOUDFLARE_REALTIME_APP_ID: ci-mock-only
+          CLOUDFLARE_REALTIME_API_TOKEN: ci-mock-only
         run: |
-          node .next/standalone/server.js > /tmp/ogastv-smoke.log 2>&1 &
+          node --import ./scripts/mock-broadcast-providers.mjs .next/standalone/server.js > /tmp/ogastv-smoke.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=0
@@ -238,9 +243,9 @@ jobs:
           echo "Unauthenticated reader creation HTTP $reader_status; staff creation HTTP $staff_status"
           case "$reader_status" in 401|403) ;; *) echo 'Public reader creation unexpectedly allowed'; exit 1;; esac
           case "$staff_status" in 401|403) ;; *) echo 'Public staff creation unexpectedly allowed'; exit 1;; esac
+          node scripts/smoke-concurrent-live.mjs
           node scripts/smoke-editorial.mjs
           node scripts/smoke-public.mjs
-          node scripts/smoke-youtube-live.mjs
       - name: Archive generated migrations for review
         uses: actions/upload-artifact@v4
         with:

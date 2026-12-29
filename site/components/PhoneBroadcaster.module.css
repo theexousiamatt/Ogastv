@@ -208,7 +208,7 @@
   text-align: center;
   color: #718078;
 }
-.liveLink { text-align: center; margin: 14px 0 0; font-size: 13px; }
+.liveLink { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; margin:14px 0 0; font-size:13px; }
 .liveLink a { color: #a52227; font-weight: 700; }
 .history {
   max-width: 756px;

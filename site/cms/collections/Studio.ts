@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload';
+import { APIError, type CollectionConfig } from 'payload';
 import { canReview, canPublish, editorial } from '../access';
 import { addBroadcastTransitionTimes } from '../../lib/broadcast-timeline';
 
@@ -54,7 +54,15 @@ export const LiveEvents: CollectionConfig = {
             throw new Error('End this live broadcast before deleting its event.');
         });
     }],
-    beforeChange: [({data,originalDoc}) => {
+    beforeChange: [({data,originalDoc,req}) => {
+      if(req.user && !canPublish(req.user)){
+        const wasActive = ['live','interrupted'].includes(originalDoc?.broadcastStatus) || Boolean(originalDoc?.publisherSessionId);
+        const becomesActive = ['live','interrupted'].includes(data.broadcastStatus);
+        const affectsBroadcast = ['sourceType','youtubeVideoId','broadcastStatus','actualStart','actualEnd','_status']
+          .some(field => Object.hasOwn(data,field) && (data[field] ?? null) !== (originalDoc?.[field] ?? null));
+        if((wasActive || becomesActive) && affectsBroadcast)
+          throw new APIError('Use Broadcast Studio to change an active broadcast.',403);
+      }
       // Applies equally to the End Broadcast button and manual newsroom status edits.
       // Do not fill missing timestamps on unchanged historical ENDED records.
       Object.assign(data,addBroadcastTransitionTimes(data,{
@@ -90,8 +98,8 @@ export const LiveEvents: CollectionConfig = {
       ],
     },
     { name: 'sourceType', type: 'select', defaultValue: 'cloudflare', options: [{ label: 'Phone camera (Cloudflare)', value: 'cloudflare' }, { label: 'YouTube', value: 'youtube' }] },
-    { name: 'publisherSessionId', type: 'text', admin: { hidden: true }, access: { read: ({ req }) => canReview(req.user) } },
-    { name: 'broadcasterStaffId', type: 'text', admin: { hidden: true }, access: { read: ({ req }) => canReview(req.user) } },
+    { name: 'publisherSessionId', type: 'text', admin: { hidden: true }, access: { read: ({ req }) => canPublish(req.user), create: () => false, update: () => false } },
+    { name: 'broadcasterStaffId', type: 'text', admin: { hidden: true }, access: { read: ({ req }) => canPublish(req.user), create: () => false, update: () => false } },
     { name: 'youtubeVideoId', type: 'text',
       validate: (value: unknown) => !value || /^[\w-]{11}$/.test(String(value)) || 'Enter a valid YouTube video ID.' },
     { name: 'recording', type: 'relationship', relationTo: 'episodes' },

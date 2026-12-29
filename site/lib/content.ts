@@ -58,6 +58,30 @@ async function cms() {
   return getPayload({ config: module.default });
 }
 
+function storyHTML(body:SerializedEditorState){
+  const photos:string[]=[];
+  const escape=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  let start=0;
+  function flush(end:number){
+    if(end>start)photos.push(convertLexicalToHTML({data:{...body,root:{...body.root,children:body.root.children.slice(start,end)}}}));
+    start=end+1;
+  }
+  body.root.children.forEach((node:any,index:number)=>{
+    if(node.type!=='upload'||node.relationTo!=='media'||node.fields?.ogasPhoto!==true)return true;
+    flush(index);
+    const image=node.value;
+    if(typeof image?.url==='string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)){
+      const caption=escape(node.fields.caption);
+      const align=['left','center','right'].includes(node.fields.align)?node.fields.align:'full';
+      const side=node.fields.side==='first'||node.fields.side==='second'?' pair-'+node.fields.side:'';
+      photos.push('<figure class="story-photo photo-'+align+side+'"><img loading="lazy" src="'+escape(image.url)+'" alt="'+escape(image.alt||node.fields.caption)+'">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>');
+    }
+    return false;
+  });
+  flush(body.root.children.length);
+  return photos.join('');
+}
+
 function mapArticle(doc: CmsArticle, includeBody = false): Article {
   const category = doc.primaryCategory && typeof doc.primaryCategory === 'object' ? doc.primaryCategory : null;
   const image = doc.featuredImage && typeof doc.featuredImage === 'object' ? doc.featuredImage : null;
@@ -83,7 +107,7 @@ function mapArticle(doc: CmsArticle, includeBody = false): Article {
     title: doc.title,
     excerpt: doc.summary || '',
     // Archive and homepage cards never need rich text HTML conversion.
-    html: includeBody ? (importedBody ?? (doc.body ? convertLexicalToHTML({ data: doc.body }) : '')) : '',
+    html: includeBody ? (importedBody ?? (doc.body ? storyHTML(doc.body) : '')) : '',
     date: doc.firstPublishedAt || doc.publishedAt || doc.createdAt || new Date(0).toISOString(),
     originalUrl: doc.originalWordpressUrl || '',
     category: category?.slug && category?.name ? { slug: category.slug, name: category.name } : null,
@@ -169,6 +193,7 @@ export type HomepageCuration = {
 };
 
 export type StudioEpisode = {
+  liveEventId?: number;
   id: string;
   title: string;
   description: string;

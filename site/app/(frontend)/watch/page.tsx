@@ -12,7 +12,7 @@ export const metadata:Metadata={
 export default async function WatchPage(){
   const episodes=await getStudioArchive(48);
   const videos=episodes.map(item=>({
-    id:item.id,title:item.title,description:item.description,
+    liveEventId:item.liveEventId,id:item.id,title:item.title,description:item.description,
     youtubeVideoId:item.youtubeVideoId,releasedAt:item.releasedAt,
     programmeTitle:item.programmeTitle,
     thumbnail:item.thumbnail?.url||'https://i.ytimg.com/vi/'+item.youtubeVideoId+'/hqdefault.jpg',

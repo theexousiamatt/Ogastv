@@ -24,34 +24,38 @@
     "cms:migrate:production": "payload migrate"
   },
   "dependencies": {
-    "next": "16.4.5",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "payload": "3.93.0",
-    "@payloadcms/next": "3.93.0",
-    "@payloadcms/db-postgres": "3.93.0",
-    "@payloadcms/richtext-lexical": "3.93.0",
-    "@payloadcms/storage-s3": "3.93.0",
-    "sharp": "^0.35.5",
-    "sanitize-html": "^2.17.0",
-    "html-entities": "^2.6.0",
-    "@payloadcms/email-nodemailer": "3.93.0",
-    "nodemailer": "^7.0.10",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",
-    "lucide-react": "^0.468.0",
-    "tailwindcss": "^4.1.0",
+    "@payloadcms/db-postgres": "3.97.0",
+    "@payloadcms/email-nodemailer": "3.97.0",
+    "@payloadcms/next": "3.97.0",
+    "@payloadcms/richtext-lexical": "3.97.0",
+    "@payloadcms/storage-s3": "3.97.0",
     "@tailwindcss/postcss": "^4.1.0",
-    "postcss": "^8.5.0"
+    "html-entities": "^2.6.0",
+    "lucide-react": "^0.468.0",
+    "next": "16.5.2",
+    "nodemailer": "10.6.11",
+    "payload": "3.97.0",
+    "postcss": "^8.5.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sanitize-html": "^2.17.0",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@types/sanitize-html": "^2.16.0"
+    "@types/sanitize-html": "^2.16.0",
+    "typescript": "^5.9.0"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.0",
+    "undici": "7.30.4",
+    "happy-dom": "21.0.4",
+    "esbuild": "0.28.1",
+    "nodemailer": "$nodemailer"
   }
 }
