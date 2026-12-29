@@ -18,44 +18,84 @@ import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode } from '@p
 import { ListNode, ListItemNode, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@payloadcms/richtext-lexical/lexical/list';
 import { LinkNode, AutoLinkNode, TOGGLE_LINK_COMMAND } from '@payloadcms/richtext-lexical/lexical/link';
 import { $setBlocksType } from '@payloadcms/richtext-lexical/lexical/selection';
-import { ImagePlus, Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
+import { AlignLeft, AlignRight, AlignCenter, Maximize2, Columns2, ImagePlus, Bold, Italic, Underline, Heading2, Heading3, List, ListOrdered, Quote, Link as LinkIcon, Pilcrow, Undo2, Redo2 } from 'lucide-react';
 import { UNDO_COMMAND, REDO_COMMAND } from '@payloadcms/richtext-lexical/lexical';
 
 type Photo={id:string|number;url?:string;thumbnailURL?:string;alt?:string};
 class StoryImage extends DecoratorNode<React.ReactElement>{
   __photo:Photo;
   __caption:string;
+  __align='full';
+  __side='';
+  setLayout(align:unknown,side:unknown){
+    this.__align=align==='left'||align==='right'||align==='center'?align:'full';
+    this.__side=side==='first'||side==='second'?side:'';
+    return this;
+  }
+  layoutClass(){
+    return 'story-photo photo-'+this.__align+(this.__side?' pair-'+this.__side:'');
+  }
+  unpair(){
+    const side=this.getLatest().__side;
+    if(!side)return;
+    const partner=side==='first'?this.getNextSibling():this.getPreviousSibling();
+    if(partner instanceof StoryImage&&partner.__side===(side==='first'?'second':'first'))partner.getWritable().__side='';
+    this.getWritable().__side='';
+  }
+  toggleSplit(){
+    if(this.getLatest().__side){this.unpair();return;}
+    const next=this.getNextSibling();
+    if(!(next instanceof StoryImage)||next.__side){
+      window.alert('Place a second unpaired photo directly below this one, then choose Split view.');
+      return;
+    }
+    this.getWritable().__side='first';
+    next.getWritable().__side='second';
+  }
+
   static getType(){return 'upload';}
-  static clone(n:StoryImage){return new StoryImage(n.__photo,n.__caption,n.__key);}
+  static clone(n:StoryImage){return new StoryImage(n.__photo,n.__caption,n.__key).setLayout(n.__align,n.__side);}
   constructor(photo:Photo={id:''},caption='',key?:NodeKey){
     super(key);this.__photo=photo;this.__caption=caption;
   }
   static importJSON(n:any){
-    return new StoryImage(typeof n.value==='object'?n.value:{id:n.value},String(n.fields?.caption||''));
+    return new StoryImage(typeof n.value==='object'?n.value:{id:n.value},String(n.fields?.caption||'')).setLayout(n.fields?.align,n.fields?.side);
   }
   exportJSON(){
     return {type:'upload',version:3,format:'',relationTo:'media',value:this.__photo,
-      fields:{ogasPhoto:true,caption:this.__caption}};
+      fields:{ogasPhoto:true,caption:this.__caption,align:this.__align,side:this.__side}};
   }
   isInline(){return false;}
-  createDOM(){const el=document.createElement('figure');el.style.margin='20px 0';return el;}
-  updateDOM(){return false;}
+  createDOM(){const el=document.createElement('figure');el.className=this.layoutClass();return el;}
+  updateDOM(prev:StoryImage,el:HTMLElement){if(prev.layoutClass()!==this.layoutClass())el.className=this.layoutClass();return false;}
   decorate(editor:LexicalEditor){
     const photo=this.__photo;
     const move=(up:boolean)=>editor.update(()=>{
       const other=up?this.getPreviousSibling():this.getNextSibling();
+      this.unpair();
+      if(other instanceof StoryImage)other.unpair();
       if(other)up?other.insertBefore(this):other.insertAfter(this);
     });
     return <div contentEditable={false} style={{fontSize:14,lineHeight:1.5}}>
       {photo.url||photo.thumbnailURL?<img src={photo.url||photo.thumbnailURL} alt={photo.alt||this.__caption}
         style={{width:'100%',maxHeight:480,objectFit:'contain',display:'block'}}/>:<span>Image preview unavailable</span>}
+      <div className="photo-layout" role="group" aria-label="Desktop photo layout">
+        {([['left',AlignLeft],['center',AlignCenter],['right',AlignRight],['full',Maximize2]] as const).map(([align,Icon])=>{
+          const label=align==='full'?'Full width':'Align '+align;
+          return <button type="button" key={align} title={label} aria-label={label}
+            aria-pressed={!this.__side&&this.__align===align}
+            onClick={()=>editor.update(()=>{this.unpair();this.getWritable().__align=align;})}><Icon size={17}/></button>;
+        })}
+        <button type="button" aria-pressed={!!this.__side} title={this.__side?'Separate photos':'Pair with the next photo'}
+          onClick={()=>editor.update(()=>this.toggleSplit())}><Columns2 size={17}/>{this.__side?'Unpair':'Split view'}</button>
+      </div>
       <input aria-label="Photo caption" className="ogas-field" placeholder="Add a caption (optional)" maxLength={500}
         value={this.__caption} onKeyDown={e=>e.stopPropagation()}
         onChange={e=>{const value=e.target.value;editor.update(()=>{this.getWritable().__caption=value;});}}/>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" className="ogas-button" onClick={()=>move(true)}>Move up</button>
         <button type="button" className="ogas-button" onClick={()=>move(false)}>Move down</button>
-        <button type="button" className="ogas-button" onClick={()=>editor.update(()=>this.remove())}>Remove</button>
+        <button type="button" className="ogas-button" onClick={()=>editor.update(()=>{this.unpair();this.remove();})}>Remove</button>
       </div>
     </div>;
   }
@@ -186,6 +226,12 @@ function Toolbar({onPhotos}:{onPhotos:Props['onPhotos']}){
 
 function EditableState({disabled}: {disabled:boolean}){
   const [editor]=useLexicalComposerContext();
+  useEffect(()=>editor.registerNodeTransform(StoryImage,node=>{
+    if(!node.__side)return;
+    const first=node.__side==='first';
+    const peer=first?node.getNextSibling():node.getPreviousSibling();
+    if(!(peer instanceof StoryImage)||peer.__side!==(first?'second':'first'))node.getWritable().__side='';
+  }),[editor]);
   useEffect(()=>editor.setEditable(!disabled),[editor,disabled]);
   return null;
 }
@@ -217,6 +263,23 @@ export function StudioRichEditor({value,onChange,onPhotos,disabled=false}:Props)
     },
   };
   return <div className="ogas-rich-editor">
+    <style>{`.ogas-rich-editor .photo-layout{display:none}
+@media(min-width:951px){
+.ogas-rich-editor .photo-layout{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+.ogas-rich-editor .photo-layout button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;min-height:36px;background:white;border:1px solid #ddd;border-radius:6px;font:500 13px system-ui;color:#242424;cursor:pointer}
+.ogas-rich-editor .photo-layout button[aria-pressed=true]{background:#242424;color:white;border-color:#242424}
+}
+@media(min-width:951px){
+.ogas-rich-content figure.story-photo{box-sizing:border-box;display:block;width:100%;margin:20px 0}
+.ogas-rich-content figure.photo-left,.ogas-rich-content figure.photo-right,.ogas-rich-content figure.photo-center{width:72%}
+.ogas-rich-content figure.photo-right{margin-left:auto}
+.ogas-rich-content figure.photo-center{margin-inline:auto}
+.ogas-rich-content figure.pair-first:has(+ figure.pair-second),.ogas-rich-content figure.pair-first + figure.pair-second{display:inline-block;vertical-align:top;width:calc(50% - 10px);margin:20px 0}
+.ogas-rich-content figure.pair-first + figure.pair-second{margin-left:20px}
+.ogas-rich-content figure.pair-first:has(+ figure.pair-second) img,.ogas-rich-content figure.pair-first + figure.pair-second img{aspect-ratio:4/3;object-fit:contain}
+}
+@media(max-width:950px){.ogas-rich-content figure.story-photo{width:100%;display:block;margin:20px 0}}
+`}</style>
     <LexicalComposer initialConfig={init}>
       <Toolbar onPhotos={onPhotos}/>
       <div className="ogas-rich-editable">

@@ -72,7 +72,9 @@ function storyHTML(body:SerializedEditorState){
     const image=node.value;
     if(typeof image?.url==='string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)){
       const caption=escape(node.fields.caption);
-      photos.push('<figure><img loading="lazy" src="'+escape(image.url)+'" alt="'+escape(image.alt||node.fields.caption)+'">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>');
+      const align=['left','center','right'].includes(node.fields.align)?node.fields.align:'full';
+      const side=node.fields.side==='first'||node.fields.side==='second'?' pair-'+node.fields.side:'';
+      photos.push('<figure class="story-photo photo-'+align+side+'"><img loading="lazy" src="'+escape(image.url)+'" alt="'+escape(image.alt||node.fields.caption)+'">'+(caption?'<figcaption>'+caption+'</figcaption>':'')+'</figure>');
     }
     return false;
   });
